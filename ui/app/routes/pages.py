@@ -91,3 +91,23 @@ def zone_admins_page(request: Request):
     if "CLOUDOPS_ADMIN" not in payload["roles"]:
         return RedirectResponse("/dashboard")
     return templates.TemplateResponse("zone_admins.html", {"request": request, "username": payload["username"]})
+
+
+@router.get("/admin/zones", response_class=HTMLResponse)
+def admin_zones_page(request: Request):
+    payload = get_current_user_for_page(request)
+    if not payload:
+        return RedirectResponse("/login")
+    if "CLOUDOPS_ADMIN" not in payload["roles"]:
+        return RedirectResponse("/dashboard")
+    return templates.TemplateResponse("admin_zones.html", {"request": request, "username": payload["username"]})
+
+
+@router.get("/admin/policies", response_class=HTMLResponse)
+def admin_policies_page(request: Request):
+    payload = get_current_user_for_page(request)
+    if not payload:
+        return RedirectResponse("/login")
+    if "CLOUDOPS_ADMIN" not in payload["roles"]:
+        return RedirectResponse("/dashboard")
+    return templates.TemplateResponse("admin_policies.html", {"request": request, "username": payload["username"]})

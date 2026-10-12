@@ -1,4 +1,6 @@
-from pydantic import BaseModel
+from datetime import datetime
+
+from pydantic import BaseModel, Field
 
 
 class ZoneAdminUserOut(BaseModel):
@@ -19,3 +21,61 @@ class ZoneAdminAssignmentOut(BaseModel):
 class ZoneAdminAssignmentIn(BaseModel):
     zone_id: int
     user_id: int
+
+
+class ZoneSettingsOut(BaseModel):
+    id: int
+    zone_name: str
+    is_active: bool
+    requires_approval: bool
+    last_synced_at: datetime | None
+
+
+class ZoneSettingsUpdateIn(BaseModel):
+    is_active: bool | None = None
+    requires_approval: bool | None = None
+
+
+class PolicyRuleOut(BaseModel):
+    id: int
+    rule_type: str
+    config: dict
+    is_active: bool
+
+
+class PolicyOut(BaseModel):
+    id: int
+    name: str
+    description: str | None
+    is_active: bool
+    rules: list[PolicyRuleOut]
+
+
+class PolicyCreateIn(BaseModel):
+    name: str = Field(max_length=255)
+    description: str | None = Field(default=None, max_length=1000)
+
+
+class PolicyUpdateIn(BaseModel):
+    name: str | None = Field(default=None, max_length=255)
+    description: str | None = Field(default=None, max_length=1000)
+    is_active: bool | None = None
+
+
+class PolicyRuleCreateIn(BaseModel):
+    rule_type: str = Field(max_length=100)
+    config: dict = Field(default_factory=dict)
+    is_active: bool = True
+
+
+class PolicyRuleUpdateIn(BaseModel):
+    config: dict | None = None
+    is_active: bool | None = None
+
+
+class RateLimitOut(BaseModel):
+    value: int
+
+
+class RateLimitUpdateIn(BaseModel):
+    value: int = Field(ge=1, le=100)

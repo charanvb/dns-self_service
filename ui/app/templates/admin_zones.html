@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% block title %}Manage Zones — DNS Self-Service{% endblock %}
+{% block body %}
+<div class="topbar">
+  <div class="brand"><span class="logo-dot"></span> DNS Self-Service</div>
+  <div class="user-menu">
+    <span>{{ username }}</span>
+    <button id="logout-btn">Logout</button>
+  </div>
+</div>
+
+<div class="page">
+  <a class="back-link" href="/dashboard">&larr; Back to dashboard</a>
+  <h1 class="welcome">Manage Zones</h1>
+  <p>Control which zones are enabled for self-service and which always require Zone Admin approval.
+     Disable a zone to blacklist it from self-service entirely (e.g. zones that must stay in Micetro's
+     own requestor/approver workflow) — requestors will no longer be able to find or submit requests for it.</p>
+
+  <div class="panel" style="margin-bottom:20px;">
+    <div class="search-box" style="max-width:360px;">
+      <input id="zone-search" type="text" placeholder="Search zone by name…" autocomplete="off" />
+    </div>
+  </div>
+
+  <div id="content"></div>
+</div>
+
+<script>
+function toast(message, type) {
+  const el = document.createElement("div");
+  el.className = "toast " + (type || "");
+  el.textContent = message;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 3500);
+}
+
+function debounce(fn, ms) {
+  let t;
+  return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); };
+}
+
+function escapeHtml(str) {
+  return String(str == null ? "" : str).replace(/[&<>"']/g, (c) => (
+    { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]
+  ));
+}
+
+async function loadZones(search) {
+  const res = await fetch("/api/admin/zones?search=" + encodeURIComponent(search || "") + "&page_size=200");
+  const el = document.getElementById("content");
+  if (!res.ok) {
+    el.innerHTML = `<div class="empty-state">Could not load zones.</div>`;
+    return;
+  }
+  const items = await res.json();
+  if (items.length === 0) {
+    el.innerHTML = `<div class="empty-state">No zones found.</div>`;
+    return;
+  }
+  const rows = items.map(z => `
+    <tr data-id="${z.id}">
+      <td>${escapeHtml(z.zone_name)}</td>
+      <td><label><input type="checkbox" class="is-active" ${z.is_active ? "checked" : ""}/> Enabled for self-service</label></td>
+      <td><label><input type="checkbox" class="requires-approval" ${z.requires_approval ? "checked" : ""}/> Requires approval</label></td>
+    </tr>`).join("");
+  el.innerHTML = `<table class="requests-table">
+    <thead><tr><th>Zone</th><th>Self-service</th><th>Approval</th></tr></thead>
+    <tbody>${rows}</tbody>
+  </table>`;
+
+  el.querySelectorAll("tr[data-id]").forEach(tr => {
+    const zoneId = tr.dataset.id;
+    tr.querySelector(".is-active").addEventListener("change", (e) => patchZone(zoneId, { is_active: e.target.checked }));
+    tr.querySelector(".requires-approval").addEventListener("change", (e) => patchZone(zoneId, { requires_approval: e.target.checked }));
+  });
+}
+
+async function patchZone(zoneId, body) {
+  const res = await fetch(`/api/admin/zones/${zoneId}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    toast("Could not update zone settings.", "error");
+    loadZones(document.getElementById("zone-search").value);
+    return;
+  }
+  toast("Zone settings updated.", "success");
+}
+
+document.getElementById("zone-search").addEventListener("input", debounce((e) => loadZones(e.target.value), 300));
+document.getElementById("logout-btn").addEventListener("click", async () => {
+  await fetch("/auth/logout", { method: "POST" });
+  window.location.href = "/login";
+});
+
+loadZones("");
+</script>
+{% endblock %}

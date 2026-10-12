@@ -1,0 +1,240 @@
+{% extends "base.html" %}
+{% block title %}Policies &amp; Limits — DNS Self-Service{% endblock %}
+{% block body %}
+<div class="topbar">
+  <div class="brand"><span class="logo-dot"></span> DNS Self-Service</div>
+  <div class="user-menu">
+    <span>{{ username }}</span>
+    <button id="logout-btn">Logout</button>
+  </div>
+</div>
+
+<div class="page">
+  <a class="back-link" href="/dashboard">&larr; Back to dashboard</a>
+  <h1 class="welcome">Policies &amp; Limits</h1>
+
+  <div class="panel" style="margin-bottom:24px;">
+    <h2>Request rate limit</h2>
+    <p>Maximum DNS requests a REQUESTOR may submit per rolling 24 hours. ZONE_ADMIN/CLOUDOPS_ADMIN are exempt.</p>
+    <div style="display:flex; gap:12px; align-items:center;">
+      <input id="rate-limit-input" type="number" min="1" max="100" style="width:100px; padding:8px;" />
+      <button id="rate-limit-save" class="btn btn-primary">Save</button>
+    </div>
+  </div>
+
+  <div class="panel" style="margin-bottom:24px;">
+    <h2>Create a new policy</h2>
+    <div style="display:flex; gap:12px; align-items:flex-start; flex-wrap:wrap;">
+      <input id="new-policy-name" type="text" placeholder="Policy name" style="min-width:220px; padding:8px;" />
+      <input id="new-policy-desc" type="text" placeholder="Description (optional)" style="min-width:280px; padding:8px;" />
+      <button id="new-policy-save" class="btn btn-primary">Create policy</button>
+    </div>
+  </div>
+
+  <div id="policies-content"></div>
+</div>
+
+<script>
+const RECORD_TYPES = ["A", "AAAA", "CNAME", "TXT"];
+
+function toast(message, type) {
+  const el = document.createElement("div");
+  el.className = "toast " + (type || "");
+  el.textContent = message;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 3500);
+}
+
+function escapeHtml(str) {
+  return String(str == null ? "" : str).replace(/[&<>"']/g, (c) => (
+    { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]
+  ));
+}
+
+// ---- Rate limit ----
+async function loadRateLimit() {
+  const res = await fetch("/api/admin/rate-limit");
+  if (!res.ok) return;
+  const data = await res.json();
+  document.getElementById("rate-limit-input").value = data.value;
+}
+
+document.getElementById("rate-limit-save").addEventListener("click", async () => {
+  const value = parseInt(document.getElementById("rate-limit-input").value, 10);
+  if (!value || value < 1 || value > 100) {
+    toast("Rate limit must be between 1 and 100.", "error");
+    return;
+  }
+  const res = await fetch("/api/admin/rate-limit", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ value }),
+  });
+  if (!res.ok) {
+    toast("Could not update rate limit.", "error");
+    return;
+  }
+  toast("Rate limit updated.", "success");
+});
+
+// ---- Policies ----
+function renderRule(policyId, rule) {
+  const types = rule.rule_type === "restricted_record_type" ? (rule.config.record_types || []) : [];
+  const action = rule.config.action || "REQUIRE_APPROVAL";
+  const typeChips = RECORD_TYPES.map(t => `
+    <label style="margin-right:8px;">
+      <input type="checkbox" class="rt-check" value="${t}" ${types.includes(t) ? "checked" : ""}/> ${t}
+    </label>`).join("");
+  return `
+    <div class="panel" style="margin-bottom:12px;" data-rule-id="${rule.id}">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <strong>${escapeHtml(rule.rule_type)}</strong>
+        <label><input type="checkbox" class="rule-active" ${rule.is_active ? "checked" : ""}/> Active</label>
+      </div>
+      ${rule.rule_type === "restricted_record_type" ? `
+        <div style="margin-top:10px;">${typeChips}</div>
+        <div style="margin-top:10px;">
+          <select class="rule-action" style="padding:6px;">
+            <option value="REQUIRE_APPROVAL" ${action === "REQUIRE_APPROVAL" ? "selected" : ""}>Require approval</option>
+            <option value="REJECT" ${action === "REJECT" ? "selected" : ""}>Reject outright</option>
+          </select>
+          <button class="btn btn-secondary rule-save">Save rule</button>
+          <button class="btn btn-danger rule-delete">Remove rule</button>
+        </div>
+      ` : `<div style="margin-top:10px;"><button class="btn btn-danger rule-delete">Remove rule</button></div>`}
+    </div>`;
+}
+
+function renderPolicy(policy) {
+  const rulesHtml = policy.rules.map(r => renderRule(policy.id, r)).join("");
+  return `
+    <div class="panel" style="margin-bottom:20px;" data-policy-id="${policy.id}">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h2 style="margin:0;">${escapeHtml(policy.name)}</h2>
+        <label><input type="checkbox" class="policy-active" ${policy.is_active ? "checked" : ""}/> Active</label>
+      </div>
+      <p>${escapeHtml(policy.description || "")}</p>
+      <div class="rules-list">${rulesHtml || '<div class="empty-state">No rules yet.</div>'}</div>
+      <div style="margin-top:12px; display:flex; gap:10px; align-items:center;">
+        <select class="new-rule-type" style="padding:6px;">
+          <option value="restricted_record_type">Restrict record types</option>
+        </select>
+        <button class="btn btn-secondary add-rule-btn">Add rule</button>
+      </div>
+    </div>`;
+}
+
+async function loadPolicies() {
+  const res = await fetch("/api/admin/policies");
+  const el = document.getElementById("policies-content");
+  if (!res.ok) {
+    el.innerHTML = `<div class="empty-state">Could not load policies.</div>`;
+    return;
+  }
+  const policies = await res.json();
+  if (policies.length === 0) {
+    el.innerHTML = `<div class="empty-state">No policies yet.</div>`;
+    return;
+  }
+  el.innerHTML = policies.map(renderPolicy).join("");
+  wirePolicyEvents();
+}
+
+function wirePolicyEvents() {
+  document.querySelectorAll(".panel[data-policy-id]").forEach(panel => {
+    const policyId = panel.dataset.policyId;
+
+    panel.querySelector(".policy-active").addEventListener("change", async (e) => {
+      const res = await fetch(`/api/admin/policies/${policyId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ is_active: e.target.checked }),
+      });
+      if (!res.ok) { toast("Could not update policy.", "error"); loadPolicies(); return; }
+      toast("Policy updated.", "success");
+    });
+
+    panel.querySelector(".add-rule-btn").addEventListener("click", async () => {
+      const ruleType = panel.querySelector(".new-rule-type").value;
+      const config = ruleType === "restricted_record_type" ? { record_types: [], action: "REQUIRE_APPROVAL" } : {};
+      const res = await fetch(`/api/admin/policies/${policyId}/rules`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rule_type: ruleType, config, is_active: true }),
+      });
+      if (!res.ok) { toast("Could not add rule.", "error"); return; }
+      toast("Rule added.", "success");
+      loadPolicies();
+    });
+
+    panel.querySelectorAll(".panel[data-rule-id]").forEach(ruleEl => {
+      const ruleId = ruleEl.dataset.ruleId;
+
+      const activeCheck = ruleEl.querySelector(".rule-active");
+      if (activeCheck) {
+        activeCheck.addEventListener("change", async (e) => {
+          const res = await fetch(`/api/admin/policies/rules/${ruleId}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ is_active: e.target.checked }),
+          });
+          if (!res.ok) { toast("Could not update rule.", "error"); loadPolicies(); return; }
+          toast("Rule updated.", "success");
+        });
+      }
+
+      const saveBtn = ruleEl.querySelector(".rule-save");
+      if (saveBtn) {
+        saveBtn.addEventListener("click", async () => {
+          const record_types = Array.from(ruleEl.querySelectorAll(".rt-check:checked")).map(cb => cb.value);
+          const action = ruleEl.querySelector(".rule-action").value;
+          const res = await fetch(`/api/admin/policies/rules/${ruleId}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ config: { record_types, action } }),
+          });
+          if (!res.ok) { toast("Could not save rule.", "error"); return; }
+          toast("Rule saved.", "success");
+          loadPolicies();
+        });
+      }
+
+      ruleEl.querySelector(".rule-delete").addEventListener("click", async () => {
+        const res = await fetch(`/api/admin/policies/rules/${ruleId}`, { method: "DELETE" });
+        if (!res.ok) { toast("Could not remove rule.", "error"); return; }
+        toast("Rule removed.", "success");
+        loadPolicies();
+      });
+    });
+  });
+}
+
+document.getElementById("new-policy-save").addEventListener("click", async () => {
+  const name = document.getElementById("new-policy-name").value.trim();
+  const description = document.getElementById("new-policy-desc").value.trim();
+  if (!name) { toast("Policy name is required.", "error"); return; }
+  const res = await fetch("/api/admin/policies", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name, description: description || null }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    toast(err.detail || "Could not create policy.", "error");
+    return;
+  }
+  toast("Policy created.", "success");
+  document.getElementById("new-policy-name").value = "";
+  document.getElementById("new-policy-desc").value = "";
+  loadPolicies();
+});
+
+document.getElementById("logout-btn").addEventListener("click", async () => {
+  await fetch("/auth/logout", { method: "POST" });
+  window.location.href = "/login";
+});
+
+loadRateLimit();
+loadPolicies();
+</script>
+{% endblock %}
