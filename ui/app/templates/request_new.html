@@ -344,9 +344,24 @@ function renderDynamicFields(containerId, recordType, prefill) {
     const val = prefill && prefill[f.name] !== undefined ? prefill[f.name] : "";
     wrap.innerHTML = `<label>${f.label}</label>` +
       (f.textarea ? `<textarea data-field="${f.name}" rows="3" placeholder="${f.placeholder}">${escapeHtml(val)}</textarea>`
-                  : `<input data-field="${f.name}" type="text" placeholder="${f.placeholder}" value="${escapeHtml(val)}" />`);
+                  : `<input data-field="${f.name}" type="text" placeholder="${f.placeholder}" value="${escapeHtml(val)}" />`) +
+      `<div class="field-error" data-validation-error="${f.name}" role="status"></div>`;
+    wrap.querySelector("[data-field]").addEventListener("input", () => {
+      updateRecordValueValidation(containerId, recordType);
+    });
     el.appendChild(wrap);
   });
+}
+
+function updateRecordValueValidation(containerId, recordType) {
+  const container = document.getElementById(containerId);
+  const input = container.querySelector("[data-field]");
+  const errorEl = input.parentElement.querySelector("[data-validation-error]");
+  const field = FIELD_DEFS[recordType][0];
+  const error = validateRecordValueSyntax(recordType, { [field.name]: input.value });
+  errorEl.textContent = error || "";
+  input.setAttribute("aria-invalid", error ? "true" : "false");
+  return error;
 }
 
 function updateFqdnPreview() {
@@ -424,12 +439,7 @@ document.getElementById("create-add").addEventListener("click", () => {
   }
   document.getElementById("create-ttl-error").textContent = "";
 
-  const valueError = validateRecordValueSyntax(state.selectedCreateType, value);
-  if (valueError) {
-    errEl.textContent = valueError;
-    errEl.style.display = "block";
-    return;
-  }
+  if (updateRecordValueValidation("dynamic-fields", state.selectedCreateType)) return;
 
   state.items.push({
     action: "CREATE", record_type: state.selectedCreateType, fqdn, ttl, value,
@@ -671,9 +681,8 @@ document.getElementById("modify-add").addEventListener("click", () => {
     document.getElementById("modify-error").style.display = "block";
     return;
   }
-  const valueError = validateRecordValueSyntax(record.record_type, value);
-  if (valueError) {
-    document.getElementById("modify-error").textContent = valueError;
+  if (updateRecordValueValidation("modify-dynamic-fields", record.record_type)) {
+    document.getElementById("modify-error").textContent = "Correct the highlighted record value before continuing.";
     document.getElementById("modify-error").style.display = "block";
     return;
   }
