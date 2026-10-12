@@ -4,6 +4,7 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
 from ui.app.middleware import MaxBodySizeMiddleware
+from ui.app.routes.admin import router as admin_router
 from ui.app.routes.approvals import router as approvals_router
 from ui.app.routes.auth import router as auth_router
 from ui.app.routes.pages import router as pages_router
@@ -21,6 +22,7 @@ app.include_router(pages_router)
 app.include_router(zones_router)
 app.include_router(requests_router)
 app.include_router(approvals_router)
+app.include_router(admin_router)
 
 
 @app.get("/healthz")

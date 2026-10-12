@@ -81,3 +81,13 @@ def approvals_page(request: Request):
     if "ZONE_ADMIN" not in payload["roles"] and "CLOUDOPS_ADMIN" not in payload["roles"]:
         return RedirectResponse("/dashboard")
     return templates.TemplateResponse("approvals_list.html", {"request": request, "username": payload["username"]})
+
+
+@router.get("/admin/zone-admins", response_class=HTMLResponse)
+def zone_admins_page(request: Request):
+    payload = get_current_user_for_page(request)
+    if not payload:
+        return RedirectResponse("/login")
+    if "CLOUDOPS_ADMIN" not in payload["roles"]:
+        return RedirectResponse("/dashboard")
+    return templates.TemplateResponse("zone_admins.html", {"request": request, "username": payload["username"]})

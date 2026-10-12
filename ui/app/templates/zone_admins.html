@@ -1,0 +1,189 @@
+{% extends "base.html" %}
+{% block title %}Manage Zone Admins — DNS Self-Service{% endblock %}
+{% block body %}
+<div class="topbar">
+  <div class="brand"><span class="logo-dot"></span> DNS Self-Service</div>
+  <div class="user-menu">
+    <span>{{ username }}</span>
+    <button id="logout-btn">Logout</button>
+  </div>
+</div>
+
+<div class="page">
+  <a class="back-link" href="/dashboard">&larr; Back to dashboard</a>
+  <h1 class="welcome">Manage Zone Admins</h1>
+  <p>Assign zones to users holding the ZONE_ADMIN role. Assigned admins can approve or reject requests for that zone.</p>
+
+  <div class="card" style="margin-bottom: 24px;">
+    <div class="card-body">
+      <div class="card-title">Assign a zone</div>
+      <div style="display:flex; gap:12px; align-items:flex-start; flex-wrap:wrap; margin-top:12px;">
+        <div class="search-box" style="min-width:260px;">
+          <input id="zone-search" type="text" placeholder="Search zone by name…" autocomplete="off" />
+          <div id="zone-results" class="search-results"></div>
+        </div>
+        <div id="zone-selected"></div>
+        <select id="user-select" style="min-width:220px; padding:8px;">
+          <option value="">Select zone admin user…</option>
+        </select>
+        <button id="assign-btn" class="btn btn-primary" disabled>Assign</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="content"></div>
+</div>
+
+<script>
+const state = { zone: null };
+
+function toast(message, type) {
+  const el = document.createElement("div");
+  el.className = "toast " + (type || "");
+  el.textContent = message;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 3500);
+}
+
+function debounce(fn, ms) {
+  let t;
+  return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); };
+}
+
+function escapeHtml(str) {
+  return String(str == null ? "" : str).replace(/[&<>"']/g, (c) => (
+    { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]
+  ));
+}
+
+const zoneSearchInput = document.getElementById("zone-search");
+const zoneResults = document.getElementById("zone-results");
+const userSelect = document.getElementById("user-select");
+const assignBtn = document.getElementById("assign-btn");
+
+function updateAssignBtn() {
+  assignBtn.disabled = !(state.zone && userSelect.value);
+}
+
+const runZoneSearch = debounce(async (q) => {
+  if (!q.trim()) { zoneResults.classList.remove("open"); return; }
+  const res = await fetch("/api/zones?search=" + encodeURIComponent(q) + "&page_size=15");
+  const data = await res.json();
+  zoneResults.innerHTML = "";
+  if (data.items.length === 0) {
+    zoneResults.innerHTML = '<div class="search-result-empty">No zones found</div>';
+  } else {
+    data.items.forEach(z => {
+      const div = document.createElement("div");
+      div.className = "search-result-item";
+      div.innerHTML = `<span>${escapeHtml(z.zone_name)}</span>`;
+      div.addEventListener("click", () => selectZone(z));
+      zoneResults.appendChild(div);
+    });
+  }
+  zoneResults.classList.add("open");
+}, 250);
+
+zoneSearchInput.addEventListener("input", (e) => runZoneSearch(e.target.value));
+document.addEventListener("click", (e) => {
+  if (!e.target.closest(".search-box")) zoneResults.classList.remove("open");
+});
+
+function selectZone(zone) {
+  state.zone = zone;
+  zoneResults.classList.remove("open");
+  zoneSearchInput.value = "";
+  document.getElementById("zone-selected").innerHTML =
+    `<span class="selected-zone-chip">${escapeHtml(zone.zone_name)} <button id="zone-clear">&times;</button></span>`;
+  document.getElementById("zone-clear").addEventListener("click", () => {
+    state.zone = null;
+    document.getElementById("zone-selected").innerHTML = "";
+    updateAssignBtn();
+  });
+  updateAssignBtn();
+}
+
+userSelect.addEventListener("change", updateAssignBtn);
+
+async function loadZoneAdminUsers() {
+  const res = await fetch("/api/admin/zone-admin-users");
+  if (!res.ok) return;
+  const users = await res.json();
+  users.forEach(u => {
+    const opt = document.createElement("option");
+    opt.value = u.id;
+    opt.textContent = `${u.display_name} (${u.username})`;
+    userSelect.appendChild(opt);
+  });
+}
+
+assignBtn.addEventListener("click", async () => {
+  if (!state.zone || !userSelect.value) return;
+  assignBtn.disabled = true;
+  try {
+    const res = await fetch("/api/admin/zone-admins", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ zone_id: state.zone.id, user_id: parseInt(userSelect.value, 10) }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      toast(err.detail || "Could not assign zone admin.", "error");
+      return;
+    }
+    toast("Zone admin assigned.", "success");
+    state.zone = null;
+    document.getElementById("zone-selected").innerHTML = "";
+    userSelect.value = "";
+    loadAssignments();
+  } finally {
+    updateAssignBtn();
+  }
+});
+
+async function loadAssignments() {
+  const res = await fetch("/api/admin/zone-admins");
+  const el = document.getElementById("content");
+  if (!res.ok) {
+    el.innerHTML = `<div class="empty-state">Could not load zone admin assignments.</div>`;
+    return;
+  }
+  const items = await res.json();
+  if (items.length === 0) {
+    el.innerHTML = `<div class="empty-state">No zone admins assigned yet.</div>`;
+    return;
+  }
+  const rows = items.map(a => `
+    <tr>
+      <td>${escapeHtml(a.zone_name)}</td>
+      <td>${escapeHtml(a.display_name)} (${escapeHtml(a.username)})</td>
+      <td><button class="btn btn-danger" data-id="${a.id}">Remove</button></td>
+    </tr>`).join("");
+  el.innerHTML = `<table class="requests-table">
+    <thead><tr><th>Zone</th><th>Admin</th><th></th></tr></thead>
+    <tbody>${rows}</tbody>
+  </table>`;
+  el.querySelectorAll("button[data-id]").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      btn.disabled = true;
+      const res = await fetch(`/api/admin/zone-admins/${btn.dataset.id}`, { method: "DELETE" });
+      if (!res.ok) {
+        toast("Could not remove assignment.", "error");
+        btn.disabled = false;
+        return;
+      }
+      toast("Assignment removed.", "success");
+      loadAssignments();
+    });
+  });
+}
+
+document.getElementById("logout-btn").addEventListener("click", async () => {
+  await fetch("/auth/logout", { method: "POST" });
+  window.location.href = "/login";
+});
+
+loadZoneAdminUsers();
+loadAssignments();
+</script>
+{% endblock %}
