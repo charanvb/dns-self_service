@@ -1,0 +1,149 @@
+{% extends "base.html" %}
+{% block title %}Audit Logs — DNS Self-Service{% endblock %}
+{% block body %}
+<div class="topbar">
+  <div class="brand"><span class="logo-dot"></span> DNS Self-Service</div>
+  <div class="user-menu">
+    <span>{{ username }}</span>
+    <button id="logout-btn">Logout</button>
+  </div>
+</div>
+
+<div class="page">
+  <a class="back-link" href="/dashboard">&larr; Back to dashboard</a>
+  <h1 class="welcome">Audit Logs</h1>
+  <p>Append-only trail of who changed what, when, and why. Expand a row to see the before/after values.</p>
+
+  <div class="panel" style="margin-bottom:20px;">
+    <div style="display:flex; flex-wrap:wrap; gap:12px;">
+      <div class="search-box" style="max-width:220px;">
+        <input id="f-action" type="text" placeholder="Action (e.g. EXECUTE_CREATE)" autocomplete="off" />
+      </div>
+      <div class="search-box" style="max-width:220px;">
+        <input id="f-entity-type" type="text" placeholder="Entity type" autocomplete="off" />
+      </div>
+      <div class="search-box" style="max-width:200px;">
+        <input id="f-username" type="text" placeholder="Username" autocomplete="off" />
+      </div>
+      <div class="search-box" style="max-width:140px;">
+        <input id="f-request-id" type="number" placeholder="Request ID" autocomplete="off" />
+      </div>
+      <div class="search-box" style="max-width:200px;">
+        <input id="f-date-from" type="datetime-local" />
+      </div>
+      <div class="search-box" style="max-width:200px;">
+        <input id="f-date-to" type="datetime-local" />
+      </div>
+    </div>
+  </div>
+
+  <div id="content"></div>
+  <div id="pager" style="display:flex; align-items:center; gap:12px; margin-top:16px;"></div>
+</div>
+
+<script>
+let page = 1;
+const pageSize = 50;
+
+function debounce(fn, ms) {
+  let t;
+  return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); };
+}
+
+function escapeHtml(str) {
+  return String(str == null ? "" : str).replace(/[&<>"']/g, (c) => (
+    { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]
+  ));
+}
+
+function buildQuery() {
+  const params = new URLSearchParams();
+  const action = document.getElementById("f-action").value.trim();
+  const entityType = document.getElementById("f-entity-type").value.trim();
+  const username = document.getElementById("f-username").value.trim();
+  const requestId = document.getElementById("f-request-id").value.trim();
+  const dateFrom = document.getElementById("f-date-from").value;
+  const dateTo = document.getElementById("f-date-to").value;
+  if (action) params.set("action", action);
+  if (entityType) params.set("entity_type", entityType);
+  if (username) params.set("username", username);
+  if (requestId) params.set("request_id", requestId);
+  if (dateFrom) params.set("date_from", dateFrom);
+  if (dateTo) params.set("date_to", dateTo);
+  params.set("page", page);
+  params.set("page_size", pageSize);
+  return params.toString();
+}
+
+async function loadAuditLogs() {
+  const el = document.getElementById("content");
+  const res = await fetch("/api/admin/audit-logs?" + buildQuery());
+  if (!res.ok) {
+    el.innerHTML = `<div class="empty-state">Could not load audit logs.</div>`;
+    document.getElementById("pager").innerHTML = "";
+    return;
+  }
+  const data = await res.json();
+  if (data.items.length === 0) {
+    el.innerHTML = `<div class="empty-state">No audit log entries match these filters.</div>`;
+    document.getElementById("pager").innerHTML = "";
+    return;
+  }
+  const rows = data.items.map(log => `
+    <tr class="audit-row" data-id="${log.id}">
+      <td>${new Date(log.created_at).toLocaleString()}</td>
+      <td>${escapeHtml(log.action)}</td>
+      <td>${escapeHtml(log.entity_type)}${log.entity_id ? " #" + escapeHtml(log.entity_id) : ""}</td>
+      <td>${log.request_id ? `<a href="/requests/${log.request_id}">#${log.request_id}</a>` : "—"}</td>
+      <td>${escapeHtml(log.display_name || log.username || "system")}</td>
+      <td><button class="details-toggle" data-id="${log.id}">Details</button></td>
+    </tr>
+    <tr class="audit-details" id="details-${log.id}" style="display:none;">
+      <td colspan="6">
+        <strong>Old value</strong>
+        <pre>${escapeHtml(JSON.stringify(log.old_value, null, 2))}</pre>
+        <strong>New value</strong>
+        <pre>${escapeHtml(JSON.stringify(log.new_value, null, 2))}</pre>
+        <strong>Extra</strong>
+        <pre>${escapeHtml(JSON.stringify(log.extra, null, 2))}</pre>
+      </td>
+    </tr>`).join("");
+  el.innerHTML = `<table class="requests-table">
+    <thead><tr><th>When</th><th>Action</th><th>Entity</th><th>Request</th><th>By</th><th></th></tr></thead>
+    <tbody>${rows}</tbody>
+  </table>`;
+
+  el.querySelectorAll(".details-toggle").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const row = document.getElementById("details-" + btn.dataset.id);
+      row.style.display = row.style.display === "none" ? "table-row" : "none";
+    });
+  });
+
+  const totalPages = Math.max(1, Math.ceil(data.total / pageSize));
+  const pager = document.getElementById("pager");
+  pager.innerHTML = `
+    <button id="prev-page" ${page <= 1 ? "disabled" : ""}>&larr; Prev</button>
+    <span>Page ${page} of ${totalPages} (${data.total} entries)</span>
+    <button id="next-page" ${page >= totalPages ? "disabled" : ""}>Next &rarr;</button>`;
+  document.getElementById("prev-page").addEventListener("click", () => { if (page > 1) { page--; loadAuditLogs(); } });
+  document.getElementById("next-page").addEventListener("click", () => { if (page < totalPages) { page++; loadAuditLogs(); } });
+}
+
+function resetAndLoad() { page = 1; loadAuditLogs(); }
+
+["f-action", "f-entity-type", "f-username", "f-request-id"].forEach(id => {
+  document.getElementById(id).addEventListener("input", debounce(resetAndLoad, 300));
+});
+["f-date-from", "f-date-to"].forEach(id => {
+  document.getElementById(id).addEventListener("change", resetAndLoad);
+});
+
+document.getElementById("logout-btn").addEventListener("click", async () => {
+  await fetch("/auth/logout", { method: "POST" });
+  window.location.href = "/login";
+});
+
+loadAuditLogs();
+</script>
+{% endblock %}

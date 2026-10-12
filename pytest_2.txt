@@ -1,0 +1,221 @@
+FFF                                                                      [100%]
+================================== FAILURES ===================================
+_ TestTxtMultiValueCreateConflict.test_a_record_any_existing_is_still_a_conflict _
+
+self = <test_dns_fixes.TestTxtMultiValueCreateConflict testMethod=test_a_record_any_existing_is_still_a_conflict>
+
+    def test_a_record_any_existing_is_still_a_conflict(self):
+        from shared.dns_provider.base import RecordDTO
+>       from shared.executor.engine import _execute_create, DriftConflictError
+
+tests\unit\test_dns_fixes.py:217: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+shared\executor\engine.py:8: in <module>
+    from shared.models.execution import AuditLog, ExecutionLog
+shared\models\__init__.py:1: in <module>
+    from shared.models.approvals import ApprovalAction, ApprovalRequest
+shared\models\approvals.py:31: in <module>
+    class ApprovalAction(Base):
+..\..\..\..\..\..\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\sqlalchemy\orm\decl_api.py:836: in __init_subclass__
+    _as_declarative(cls._sa_registry, cls, cls.__dict__)
+..\..\..\..\..\..\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\sqlalchemy\orm\decl_base.py:244: in _as_declarative
+    return _MapperConfig.setup_mapping(registry, cls, dict_, None, {})
+..\..\..\..\..\..\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\sqlalchemy\orm\decl_base.py:325: in setup_mapping
+    return _ClassScanMapperConfig(
+..\..\..\..\..\..\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\sqlalchemy\orm\decl_base.py:572: in __init__
+    self._extract_mappable_attributes()
+..\..\..\..\..\..\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\sqlalchemy\orm\decl_base.py:1570: in _extract_mappable_attributes
+    value.declarative_scan(
+..\..\..\..\..\..\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\sqlalchemy\orm\properties.py:709: in declarative_scan
+    self._init_column_for_annotation(
+..\..\..\..\..\..\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\sqlalchemy\orm\properties.py:751: in _init_column_for_annotation
+    argument = de_stringify_union_elements(
+..\..\..\..\..\..\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\sqlalchemy\util\typing.py:341: in de_stringify_union_elements
+    return make_union_type(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+types = (<class 'str'>, <class 'NoneType'>)
+
+    def make_union_type(*types: _AnnotationScanType) -> Type[Any]:
+        """Make a Union type.
+    
+        This is needed by :func:`.de_optionalize_union_types` which removes
+        ``NoneType`` from a ``Union``.
+    
+        """
+>       return cast(Any, Union).__getitem__(types)  # type: ignore
+E       TypeError: descriptor '__getitem__' requires a 'typing.Union' object but received a 'tuple'
+
+..\..\..\..\..\..\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\sqlalchemy\util\typing.py:478: TypeError
+_ TestTxtMultiValueCreateConflict.test_txt_exact_duplicate_text_is_a_conflict _
+
+self = <test_dns_fixes.TestTxtMultiValueCreateConflict testMethod=test_txt_exact_duplicate_text_is_a_conflict>
+
+    def test_txt_exact_duplicate_text_is_a_conflict(self):
+        from shared.dns_provider.base import RecordDTO
+>       from shared.executor.engine import _execute_create, DriftConflictError
+
+tests\unit\test_dns_fixes.py:201: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+shared\executor\engine.py:8: in <module>
+    from shared.models.execution import AuditLog, ExecutionLog
+shared\models\__init__.py:1: in <module>
+    from shared.models.approvals import ApprovalAction, ApprovalRequest
+shared\models\approvals.py:13: in <module>
+    class ApprovalRequest(TimestampMixin, Base):
+..\..\..\..\..\..\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\sqlalchemy\orm\decl_api.py:836: in __init_subclass__
+    _as_declarative(cls._sa_registry, cls, cls.__dict__)
+..\..\..\..\..\..\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\sqlalchemy\orm\decl_base.py:244: in _as_declarative
+    return _MapperConfig.setup_mapping(registry, cls, dict_, None, {})
+..\..\..\..\..\..\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\sqlalchemy\orm\decl_base.py:325: in setup_mapping
+    return _ClassScanMapperConfig(
+..\..\..\..\..\..\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\sqlalchemy\orm\decl_base.py:576: in __init__
+    self._setup_table(table)
+..\..\..\..\..\..\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\sqlalchemy\orm\decl_base.py:1759: in _setup_table
+    table_cls(
+<string>:2: in __new__
+    ???
+..\..\..\..\..\..\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\sqlalchemy\util\deprecations.py:281: in warned
+    return fn(*args, **kwargs)  # type: ignore[no-any-return]
+..\..\..\..\..\..\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\sqlalchemy\sql\schema.py:427: in __new__
+    return cls._new(*args, **kw)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+cls = <class 'sqlalchemy.sql.schema.Table'>
+args = (Column('id', BigInteger(), table=None, primary_key=True, nullable=False), Column('request_id', NullType(), ForeignKey...<function utcnow at 0x00000208B2FB5430>), default=CallableColumnDefault(<function utcnow at 0x00000208B2FB5380>)), ...)
+kw = {}, name = 'approval_requests', metadata = MetaData(), schema = None
+keep_existing = False, extend_existing = False, must_exist = False
+key = 'approval_requests'
+
+    @classmethod
+    def _new(cls, *args: Any, **kw: Any) -> Any:
+        if not args and not kw:
+            # python3k pickle seems to call this
+            return object.__new__(cls)
+    
+        try:
+            name, metadata, args = args[0], args[1], args[2:]
+        except IndexError:
+            raise TypeError(
+                "Table() takes at least two positional-only "
+                "arguments 'name' and 'metadata'"
+            )
+    
+        schema = kw.get("schema", None)
+        if schema is None:
+            schema = metadata.schema
+        elif schema is BLANK_SCHEMA:
+            schema = None
+        keep_existing = kw.get("keep_existing", False)
+        extend_existing = kw.get("extend_existing", False)
+    
+        if keep_existing and extend_existing:
+            msg = "keep_existing and extend_existing are mutually exclusive."
+            raise exc.ArgumentError(msg)
+    
+        must_exist = kw.pop("must_exist", kw.pop("mustexist", False))
+        key = _get_table_key(name, schema)
+        if key in metadata.tables:
+            if not keep_existing and not extend_existing and bool(args):
+>               raise exc.InvalidRequestError(
+                    f"Table '{key}' is already defined for this MetaData "
+                    "instance.  Specify 'extend_existing=True' "
+                    "to redefine "
+                    "options and columns on an "
+                    "existing Table object."
+                )
+E               sqlalchemy.exc.InvalidRequestError: Table 'approval_requests' is already defined for this MetaData instance.  Specify 'extend_existing=True' to redefine options and columns on an existing Table object.
+
+..\..\..\..\..\..\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\sqlalchemy\sql\schema.py:459: InvalidRequestError
+_ TestTxtMultiValueCreateConflict.test_txt_new_distinct_value_is_not_a_conflict _
+
+self = <test_dns_fixes.TestTxtMultiValueCreateConflict testMethod=test_txt_new_distinct_value_is_not_a_conflict>
+
+    def test_txt_new_distinct_value_is_not_a_conflict(self):
+        from shared.dns_provider.base import RecordDTO
+>       from shared.executor.engine import _execute_create
+
+tests\unit\test_dns_fixes.py:186: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+shared\executor\engine.py:8: in <module>
+    from shared.models.execution import AuditLog, ExecutionLog
+shared\models\__init__.py:1: in <module>
+    from shared.models.approvals import ApprovalAction, ApprovalRequest
+shared\models\approvals.py:13: in <module>
+    class ApprovalRequest(TimestampMixin, Base):
+..\..\..\..\..\..\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\sqlalchemy\orm\decl_api.py:836: in __init_subclass__
+    _as_declarative(cls._sa_registry, cls, cls.__dict__)
+..\..\..\..\..\..\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\sqlalchemy\orm\decl_base.py:244: in _as_declarative
+    return _MapperConfig.setup_mapping(registry, cls, dict_, None, {})
+..\..\..\..\..\..\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\sqlalchemy\orm\decl_base.py:325: in setup_mapping
+    return _ClassScanMapperConfig(
+..\..\..\..\..\..\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\sqlalchemy\orm\decl_base.py:576: in __init__
+    self._setup_table(table)
+..\..\..\..\..\..\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\sqlalchemy\orm\decl_base.py:1759: in _setup_table
+    table_cls(
+<string>:2: in __new__
+    ???
+..\..\..\..\..\..\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\sqlalchemy\util\deprecations.py:281: in warned
+    return fn(*args, **kwargs)  # type: ignore[no-any-return]
+..\..\..\..\..\..\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\sqlalchemy\sql\schema.py:427: in __new__
+    return cls._new(*args, **kw)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+cls = <class 'sqlalchemy.sql.schema.Table'>
+args = (Column('id', BigInteger(), table=None, primary_key=True, nullable=False), Column('request_id', NullType(), ForeignKey...<function utcnow at 0x00000208B2FB5430>), default=CallableColumnDefault(<function utcnow at 0x00000208B2FB5380>)), ...)
+kw = {}, name = 'approval_requests', metadata = MetaData(), schema = None
+keep_existing = False, extend_existing = False, must_exist = False
+key = 'approval_requests'
+
+    @classmethod
+    def _new(cls, *args: Any, **kw: Any) -> Any:
+        if not args and not kw:
+            # python3k pickle seems to call this
+            return object.__new__(cls)
+    
+        try:
+            name, metadata, args = args[0], args[1], args[2:]
+        except IndexError:
+            raise TypeError(
+                "Table() takes at least two positional-only "
+                "arguments 'name' and 'metadata'"
+            )
+    
+        schema = kw.get("schema", None)
+        if schema is None:
+            schema = metadata.schema
+        elif schema is BLANK_SCHEMA:
+            schema = None
+        keep_existing = kw.get("keep_existing", False)
+        extend_existing = kw.get("extend_existing", False)
+    
+        if keep_existing and extend_existing:
+            msg = "keep_existing and extend_existing are mutually exclusive."
+            raise exc.ArgumentError(msg)
+    
+        must_exist = kw.pop("must_exist", kw.pop("mustexist", False))
+        key = _get_table_key(name, schema)
+        if key in metadata.tables:
+            if not keep_existing and not extend_existing and bool(args):
+>               raise exc.InvalidRequestError(
+                    f"Table '{key}' is already defined for this MetaData "
+                    "instance.  Specify 'extend_existing=True' "
+                    "to redefine "
+                    "options and columns on an "
+                    "existing Table object."
+                )
+E               sqlalchemy.exc.InvalidRequestError: Table 'approval_requests' is already defined for this MetaData instance.  Specify 'extend_existing=True' to redefine options and columns on an existing Table object.
+
+..\..\..\..\..\..\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\sqlalchemy\sql\schema.py:459: InvalidRequestError
+============================== warnings summary ===============================
+tests/unit/test_dns_fixes.py::TestTxtMultiValueCreateConflict::test_txt_exact_duplicate_text_is_a_conflict
+tests/unit/test_dns_fixes.py::TestTxtMultiValueCreateConflict::test_txt_new_distinct_value_is_not_a_conflict
+  C:\Users\balakrishnach.vanka\OneDrive - HCL TECHNOLOGIES LIMITED\Desktop\CHARAN UL\3. Cloud\5. SR Automations\dns-self_service\shared\models\approvals.py:13: SAWarning: This declarative base already contains a class with the same class name and module name as shared.models.approvals.ApprovalRequest, and will be replaced in the string-lookup table.
+    class ApprovalRequest(TimestampMixin, Base):
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED tests/unit/test_dns_fixes.py::TestTxtMultiValueCreateConflict::test_a_record_any_existing_is_still_a_conflict
+FAILED tests/unit/test_dns_fixes.py::TestTxtMultiValueCreateConflict::test_txt_exact_duplicate_text_is_a_conflict
+FAILED tests/unit/test_dns_fixes.py::TestTxtMultiValueCreateConflict::test_txt_new_distinct_value_is_not_a_conflict
+3 failed, 2 warnings in 2.68s

@@ -740,3 +740,14 @@ table.requests-table tr:last-child td { border-bottom: none; }
 table.requests-table tr:hover td { background: #f9fafb; }
 table.requests-table a { color: var(--brand-blue); text-decoration: none; font-weight: 600; }
 
+tr.audit-details td pre {
+  background: #f9fafb;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  font-size: 0.82rem;
+  overflow-x: auto;
+  margin: 4px 0 12px;
+}
+
+

@@ -9,6 +9,7 @@ from shared.database.session import get_session
 from shared.executor.engine import trigger_execution
 from shared.models.approvals import ApprovalAction, ApprovalRequest
 from shared.models.auth import User
+from shared.models.execution import AuditLog
 from shared.models.requests import DnsRequest
 from shared.models.zones import DnsZone, ZoneAdmin
 
@@ -82,6 +83,16 @@ def approve_request(
     approval.status = "APPROVED"
     db.add(ApprovalAction(approval_request_id=approval.id, approver_id=user.user_id, action="APPROVE"))
     request_row.status = "READY_TO_EXECUTE"
+    db.add(
+        AuditLog(
+            request_id=request_row.id,
+            user_id=user.user_id,
+            action="APPROVE_REQUEST",
+            entity_type="approval_request",
+            entity_id=str(approval.id),
+            new_value={"status": "APPROVED"},
+        )
+    )
     db.commit()
     logger.info("approval=%s request=%s approved by user=%s", approval.id, request_row.id, user.user_id)
     trigger_execution(db, request_row.id)
@@ -108,6 +119,17 @@ def reject_request(
     db.add(ApprovalAction(approval_request_id=approval.id, approver_id=user.user_id, action="REJECT"))
     request_row.status = "REJECTED"
     request_row.failure_reason = body.reason or "Rejected by zone administrator."
+    db.add(
+        AuditLog(
+            request_id=request_row.id,
+            user_id=user.user_id,
+            action="REJECT_REQUEST",
+            entity_type="approval_request",
+            entity_id=str(approval.id),
+            new_value={"status": "REJECTED"},
+            extra={"reason": request_row.failure_reason},
+        )
+    )
     db.commit()
     logger.info("approval=%s request=%s rejected by user=%s", approval.id, request_row.id, user.user_id)
     return {"status": "REJECTED"}

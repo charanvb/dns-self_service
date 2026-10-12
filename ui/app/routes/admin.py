@@ -1,4 +1,5 @@
 import logging
+from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
@@ -8,6 +9,7 @@ from sqlalchemy.orm import Session
 from shared.auth.fastapi_deps import CurrentUser, require_roles
 from shared.database.session import get_session
 from shared.models.auth import ROLE_ZONE_ADMIN, Role, User, UserRole
+from shared.models.execution import AuditLog
 from shared.models.policies import DnsPolicy, PolicyRule
 from shared.models.system import SystemConfig
 from shared.models.zones import DnsZone, ZoneAdmin
@@ -15,6 +17,8 @@ from shared.policy.rate_limit import DEFAULT_RATE_LIMIT, RATE_LIMIT_CONFIG_KEY
 from shared.validation.registry import SUPPORTED_RECORD_TYPES
 
 from ui.app.schemas.admin import (
+    AuditLogOut,
+    AuditLogPageOut,
     PolicyCreateIn,
     PolicyOut,
     PolicyRuleCreateIn,
@@ -111,6 +115,16 @@ def assign_zone_admin(
         db.rollback()
         raise HTTPException(status.HTTP_409_CONFLICT, "User is already an admin for this zone")
     db.refresh(assignment)
+    db.add(
+        AuditLog(
+            user_id=user.user_id,
+            action="ASSIGN_ZONE_ADMIN",
+            entity_type="zone_admin",
+            entity_id=str(assignment.id),
+            new_value={"zone_id": body.zone_id, "user_id": body.user_id},
+        )
+    )
+    db.commit()
     logger.info(
         "zone=%s assigned to user=%s by cloudops_admin=%s", body.zone_id, body.user_id, user.user_id
     )
@@ -129,11 +143,21 @@ def unassign_zone_admin(
     assignment = db.get(ZoneAdmin, assignment_id)
     if assignment is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Assignment not found")
+    zone_id, assigned_user_id = assignment.zone_id, assignment.user_id
     db.delete(assignment)
+    db.add(
+        AuditLog(
+            user_id=user.user_id,
+            action="UNASSIGN_ZONE_ADMIN",
+            entity_type="zone_admin",
+            entity_id=str(assignment_id),
+            old_value={"zone_id": zone_id, "user_id": assigned_user_id},
+        )
+    )
     db.commit()
     logger.info(
         "zone admin assignment=%s (zone=%s, user=%s) removed by cloudops_admin=%s",
-        assignment_id, assignment.zone_id, assignment.user_id, user.user_id,
+        assignment_id, zone_id, assigned_user_id, user.user_id,
     )
 
 
@@ -174,10 +198,21 @@ def update_zone_settings(
     zone = db.get(DnsZone, zone_id)
     if zone is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Zone not found")
+    old_value = {"is_active": zone.is_active, "requires_approval": zone.requires_approval}
     if body.is_active is not None:
         zone.is_active = body.is_active
     if body.requires_approval is not None:
         zone.requires_approval = body.requires_approval
+    db.add(
+        AuditLog(
+            user_id=user.user_id,
+            action="UPDATE_ZONE_SETTINGS",
+            entity_type="dns_zone",
+            entity_id=str(zone.id),
+            old_value=old_value,
+            new_value={"is_active": zone.is_active, "requires_approval": zone.requires_approval},
+        )
+    )
     db.commit()
     db.refresh(zone)
     logger.info(
@@ -242,6 +277,16 @@ def create_policy(
         db.rollback()
         raise HTTPException(status.HTTP_409_CONFLICT, "A policy with this name already exists")
     db.refresh(policy)
+    db.add(
+        AuditLog(
+            user_id=user.user_id,
+            action="CREATE_POLICY",
+            entity_type="dns_policy",
+            entity_id=str(policy.id),
+            new_value={"name": policy.name, "description": policy.description},
+        )
+    )
+    db.commit()
     logger.info("policy=%s created by cloudops_admin=%s", policy.id, user.user_id)
     return _policy_out(policy)
 
@@ -256,12 +301,23 @@ def update_policy(
     policy = db.get(DnsPolicy, policy_id)
     if policy is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Policy not found")
+    old_value = {"name": policy.name, "description": policy.description, "is_active": policy.is_active}
     if body.name is not None:
         policy.name = body.name
     if body.description is not None:
         policy.description = body.description
     if body.is_active is not None:
         policy.is_active = body.is_active
+    db.add(
+        AuditLog(
+            user_id=user.user_id,
+            action="UPDATE_POLICY",
+            entity_type="dns_policy",
+            entity_id=str(policy.id),
+            old_value=old_value,
+            new_value={"name": policy.name, "description": policy.description, "is_active": policy.is_active},
+        )
+    )
     db.commit()
     db.refresh(policy)
     logger.info("policy=%s updated by cloudops_admin=%s", policy.id, user.user_id)
@@ -285,6 +341,16 @@ def add_policy_rule(
     db.add(rule)
     db.commit()
     db.refresh(policy)
+    db.add(
+        AuditLog(
+            user_id=user.user_id,
+            action="ADD_POLICY_RULE",
+            entity_type="policy_rule",
+            entity_id=str(rule.id),
+            new_value={"policy_id": policy.id, "rule_type": rule.rule_type, "config": rule.config},
+        )
+    )
+    db.commit()
     logger.info("policy=%s rule added by cloudops_admin=%s", policy.id, user.user_id)
     return _policy_out(policy)
 
@@ -299,11 +365,22 @@ def update_policy_rule(
     rule = db.get(PolicyRule, rule_id)
     if rule is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Policy rule not found")
+    old_value = {"config": rule.config, "is_active": rule.is_active}
     if body.config is not None:
         _validate_rule_config(rule.rule_type, body.config)
         rule.config = body.config
     if body.is_active is not None:
         rule.is_active = body.is_active
+    db.add(
+        AuditLog(
+            user_id=user.user_id,
+            action="UPDATE_POLICY_RULE",
+            entity_type="policy_rule",
+            entity_id=str(rule.id),
+            old_value=old_value,
+            new_value={"config": rule.config, "is_active": rule.is_active},
+        )
+    )
     db.commit()
     policy = db.get(DnsPolicy, rule.policy_id)
     logger.info("policy_rule=%s updated by cloudops_admin=%s", rule.id, user.user_id)
@@ -320,7 +397,17 @@ def delete_policy_rule(
     if rule is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Policy rule not found")
     policy_id = rule.policy_id
+    old_value = {"rule_type": rule.rule_type, "config": rule.config, "is_active": rule.is_active}
     db.delete(rule)
+    db.add(
+        AuditLog(
+            user_id=user.user_id,
+            action="DELETE_POLICY_RULE",
+            entity_type="policy_rule",
+            entity_id=str(rule_id),
+            old_value=old_value,
+        )
+    )
     db.commit()
     policy = db.get(DnsPolicy, policy_id)
     logger.info("policy_rule=%s deleted by cloudops_admin=%s", rule_id, user.user_id)
@@ -351,6 +438,7 @@ def set_rate_limit_setting(
     user: CurrentUser = Depends(require_roles("CLOUDOPS_ADMIN")),
 ):
     row = db.get(SystemConfig, RATE_LIMIT_CONFIG_KEY)
+    old_value = int(row.value) if row and row.value.isdigit() else DEFAULT_RATE_LIMIT
     if row is None:
         row = SystemConfig(
             key=RATE_LIMIT_CONFIG_KEY,
@@ -360,6 +448,64 @@ def set_rate_limit_setting(
         db.add(row)
     else:
         row.value = str(body.value)
+    db.add(
+        AuditLog(
+            user_id=user.user_id,
+            action="UPDATE_RATE_LIMIT",
+            entity_type="system_config",
+            entity_id=RATE_LIMIT_CONFIG_KEY,
+            old_value={"value": old_value},
+            new_value={"value": body.value},
+        )
+    )
     db.commit()
     logger.info("rate limit set to %s by cloudops_admin=%s", body.value, user.user_id)
     return RateLimitOut(value=body.value)
+
+
+# ---- Audit logs ----
+
+@router.get("/audit-logs", response_model=AuditLogPageOut)
+def list_audit_logs(
+    action: str = Query("", max_length=100),
+    entity_type: str = Query("", max_length=100),
+    username: str = Query("", max_length=255),
+    request_id: int | None = Query(None),
+    date_from: datetime | None = Query(None),
+    date_to: datetime | None = Query(None),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(50, ge=1, le=200),
+    db: Session = Depends(get_session),
+    _user: CurrentUser = Depends(require_roles("CLOUDOPS_ADMIN")),
+):
+    """Read-only, append-only audit trail — who/when/what/why for sensitive actions."""
+    query = select(AuditLog, User.username, User.display_name).outerjoin(User, User.id == AuditLog.user_id)
+    if action:
+        query = query.where(AuditLog.action.ilike(f"%{action}%"))
+    if entity_type:
+        query = query.where(AuditLog.entity_type.ilike(f"%{entity_type}%"))
+    if username:
+        query = query.where(User.username.ilike(f"%{username}%"))
+    if request_id is not None:
+        query = query.where(AuditLog.request_id == request_id)
+    if date_from is not None:
+        query = query.where(AuditLog.created_at >= date_from)
+    if date_to is not None:
+        query = query.where(AuditLog.created_at <= date_to)
+
+    total = db.scalar(select(func.count()).select_from(query.subquery()))
+    rows = db.execute(
+        query.order_by(AuditLog.created_at.desc(), AuditLog.id.desc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    ).all()
+    items = [
+        AuditLogOut(
+            id=log.id, created_at=log.created_at, action=log.action, entity_type=log.entity_type,
+            entity_id=log.entity_id, request_id=log.request_id, user_id=log.user_id,
+            username=username_, display_name=display_name_,
+            old_value=log.old_value, new_value=log.new_value, extra=log.extra,
+        )
+        for log, username_, display_name_ in rows
+    ]
+    return AuditLogPageOut(items=items, total=total or 0)

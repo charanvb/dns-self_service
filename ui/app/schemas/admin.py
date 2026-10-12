@@ -79,3 +79,23 @@ class RateLimitOut(BaseModel):
 
 class RateLimitUpdateIn(BaseModel):
     value: int = Field(ge=1, le=100)
+
+
+class AuditLogOut(BaseModel):
+    id: int
+    created_at: datetime
+    action: str
+    entity_type: str
+    entity_id: str | None
+    request_id: int | None
+    user_id: int | None
+    username: str | None
+    display_name: str | None
+    old_value: dict | None
+    new_value: dict | None
+    extra: dict | None
+
+
+class AuditLogPageOut(BaseModel):
+    items: list[AuditLogOut]
+    total: int

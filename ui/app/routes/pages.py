@@ -111,3 +111,13 @@ def admin_policies_page(request: Request):
     if "CLOUDOPS_ADMIN" not in payload["roles"]:
         return RedirectResponse("/dashboard")
     return templates.TemplateResponse("admin_policies.html", {"request": request, "username": payload["username"]})
+
+
+@router.get("/admin/audit-logs", response_class=HTMLResponse)
+def audit_logs_page(request: Request):
+    payload = get_current_user_for_page(request)
+    if not payload:
+        return RedirectResponse("/login")
+    if "CLOUDOPS_ADMIN" not in payload["roles"]:
+        return RedirectResponse("/dashboard")
+    return templates.TemplateResponse("audit_logs.html", {"request": request, "username": payload["username"]})
