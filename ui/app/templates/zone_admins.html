@@ -14,20 +14,18 @@
   <h1 class="welcome">Manage Zone Admins</h1>
   <p>Assign zones to users holding the ZONE_ADMIN role. Assigned admins can approve or reject requests for that zone.</p>
 
-  <div class="card" style="margin-bottom: 24px;">
-    <div class="card-body">
-      <div class="card-title">Assign a zone</div>
-      <div style="display:flex; gap:12px; align-items:flex-start; flex-wrap:wrap; margin-top:12px;">
-        <div class="search-box" style="min-width:260px;">
-          <input id="zone-search" type="text" placeholder="Search zone by name…" autocomplete="off" />
-          <div id="zone-results" class="search-results"></div>
-        </div>
-        <div id="zone-selected"></div>
-        <select id="user-select" style="min-width:220px; padding:8px;">
-          <option value="">Select zone admin user…</option>
-        </select>
-        <button id="assign-btn" class="btn btn-primary" disabled>Assign</button>
+  <div class="panel" style="margin-bottom: 24px;">
+    <h2>Assign a zone</h2>
+    <div style="display:flex; gap:12px; align-items:flex-start; flex-wrap:wrap;">
+      <div class="search-box" style="min-width:260px;">
+        <input id="zone-search" type="text" placeholder="Search zone by name…" autocomplete="off" />
+        <div id="zone-results" class="search-results"></div>
       </div>
+      <div id="zone-selected"></div>
+      <select id="user-select" style="min-width:220px; padding:8px;">
+        <option value="">Select zone admin user…</option>
+      </select>
+      <button id="assign-btn" class="btn btn-primary" disabled>Assign</button>
     </div>
   </div>
 
