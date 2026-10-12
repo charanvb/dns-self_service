@@ -13,8 +13,17 @@ Enterprise DNS self-service portal (Micetro-backed today, provider-abstracted fo
 
 ## Status
 
-Phase 1 in progress: repo scaffold, Terraform bootstrap (Artifact Registry, Secret Manager containers, runtime IAM), CI/CD skeleton.
-No application code yet — see `docs/` for the phased implementation plan.
+Core platform is implemented and deployed via CI/CD: auth/RBAC, zone/record search, request
+workflow with policy-driven approvals, Micetro execution, inventory sync, and audit logging.
+See [docs/DESIGN_AND_DEMO.md](docs/DESIGN_AND_DEMO.md) for what's live vs. still deferred.
+
+## Documentation
+
+- [docs/PROJECT_GUIDE.md](docs/PROJECT_GUIDE.md) — how the system works, repo layout, and where to make changes for common tasks (developer-facing).
+- [docs/TECHNICAL_ARCHITECTURE.md](docs/TECHNICAL_ARCHITECTURE.md) — detailed technical architecture, DB architecture, workflow, stack, and operations model.
+- [docs/CLIENT_PORTAL_DEMO_GUIDE.md](docs/CLIENT_PORTAL_DEMO_GUIDE.md) — client-facing portal walkthrough, demo story, and presentation talk track.
+- [docs/DESIGN_AND_DEMO.md](docs/DESIGN_AND_DEMO.md) — architecture, design rationale, and a suggested demo script (client-facing).
+- [docs/environment-variables.md](docs/environment-variables.md) — runtime configuration and secrets reference.
 
 ## Local development
 
