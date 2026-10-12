@@ -424,6 +424,13 @@ document.getElementById("create-add").addEventListener("click", () => {
   }
   document.getElementById("create-ttl-error").textContent = "";
 
+  const valueError = validateRecordValueSyntax(state.selectedCreateType, value);
+  if (valueError) {
+    errEl.textContent = valueError;
+    errEl.style.display = "block";
+    return;
+  }
+
   state.items.push({
     action: "CREATE", record_type: state.selectedCreateType, fqdn, ttl, value,
   });
@@ -600,6 +607,12 @@ document.getElementById("modify-txt-save").addEventListener("click", () => {
     if (entry.isNew) {
       const text = (entry.text || "").trim();
       if (!text) continue;
+      const valueError = validateRecordValueSyntax("TXT", { text });
+      if (valueError) {
+        errEl.textContent = valueError;
+        errEl.style.display = "block";
+        return;
+      }
       if (!entry.ttl || entry.ttl < 60 || entry.ttl > 86400) {
         errEl.textContent = "TTL must be between 60 and 86400 for new TXT values";
         errEl.style.display = "block";
@@ -615,6 +628,14 @@ document.getElementById("modify-txt-save").addEventListener("click", () => {
       errEl.textContent = "TXT value cannot be blank — remove it instead of clearing the text.";
       errEl.style.display = "block";
       return;
+    }
+    if (textChanged) {
+      const valueError = validateRecordValueSyntax("TXT", { text: entry.text });
+      if (valueError) {
+        errEl.textContent = valueError;
+        errEl.style.display = "block";
+        return;
+      }
     }
     if (!entry.ttl || entry.ttl < 60 || entry.ttl > 86400) {
       errEl.textContent = "TTL must be between 60 and 86400";
@@ -647,6 +668,12 @@ document.getElementById("modify-add").addEventListener("click", () => {
 
   if (!ttl || ttl < 60 || ttl > 86400) {
     document.getElementById("modify-error").textContent = "TTL must be between 60 and 86400";
+    document.getElementById("modify-error").style.display = "block";
+    return;
+  }
+  const valueError = validateRecordValueSyntax(record.record_type, value);
+  if (valueError) {
+    document.getElementById("modify-error").textContent = valueError;
     document.getElementById("modify-error").style.display = "block";
     return;
   }

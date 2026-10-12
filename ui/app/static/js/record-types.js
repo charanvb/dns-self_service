@@ -12,3 +12,39 @@ function fieldLabel(recordType, fieldName) {
   const def = (FIELD_DEFS[recordType] || []).find((f) => f.name === fieldName);
   return def ? def.label : fieldName;
 }
+
+function validateRecordValueSyntax(recordType, value) {
+  const field = FIELD_DEFS[recordType]?.[0];
+  if (!field) return "Unsupported record type";
+
+  const raw = String(value[field.name] ?? "");
+  const candidate = raw.trim();
+  if (recordType === "TXT" ? raw.length === 0 : !candidate) return `${field.label} is required`;
+
+  if (recordType === "A") {
+    const octets = candidate.split(".");
+    if (octets.length !== 4 || octets.some(part => !/^(0|[1-9]\d{0,2})$/.test(part) || Number(part) > 255)) {
+      return "Enter a valid IPv4 address (for example, 192.0.2.10)";
+    }
+  } else if (recordType === "AAAA") {
+    try {
+      new URL(`http://[${candidate}]/`);
+    } catch {
+      return "Enter a valid IPv6 address (for example, 2001:db8::1)";
+    }
+  } else if (recordType === "CNAME") {
+    const hostname = candidate.endsWith(".") ? candidate.slice(0, -1) : candidate;
+    const labels = hostname.split(".");
+    const validLabel = /^[A-Za-z0-9_](?:[A-Za-z0-9_-]{0,61}[A-Za-z0-9_])?$/;
+    if (candidate.length > 253 || labels.some(label => label.length > 63 || !validLabel.test(label))) {
+      return "Enter a DNS hostname only (no URL scheme, path, or port)";
+    }
+  } else if (recordType === "TXT") {
+    if (raw.length > 2048) return "TXT value cannot exceed 2048 characters";
+    if (!/^[\x20-\x7E]*$/.test(raw)) {
+      return "TXT value may contain printable ASCII characters only";
+    }
+  }
+
+  return null;
+}
