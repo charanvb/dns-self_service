@@ -3,8 +3,11 @@ terraform {
 
   required_providers {
     google = {
-      source  = "hashicorp/google"
-      version = "~> 5.0"
+      source = "hashicorp/google"
+      # >=6.31 is required for google_iap_web_cloud_run_service_iam_member
+      # (added in that release); capped below 7.0 to avoid the v7/v8 provider
+      # breaking changes until we've reviewed them deliberately.
+      version = ">= 6.31.0, < 7.0.0"
     }
   }
 
