@@ -4,9 +4,10 @@ Enterprise DNS self-service portal (Micetro-backed today, provider-abstracted fo
 
 ## Repository layout
 
-- `ui/` — Cloud Run web application (requestor/approver/admin UI)
-- `functions/` — Cloud Run Functions grouped by business capability (zones, records, requests, approvals, execution, notifications, inventory sync)
-- `shared/` — code shared across functions/UI (database, auth, models, policy engine, DNS provider abstraction, notifications)
+- `ui/` — Cloud Run web application, the only deployable: one Docker image, one Cloud Run
+  service, including all background workflows (triggered via `/internal/workflows/*`)
+- `shared/` — domain code used by the UI app (database, auth, models, policy engine, DNS
+  provider abstraction, executor, background workflow logic)
 - `terraform/` — infrastructure as code (`modules/` + per-environment `environments/dev|test|prod`)
 - `tests/` — unit/integration/security tests
 - `docs/` — architecture and operational docs
@@ -14,7 +15,9 @@ Enterprise DNS self-service portal (Micetro-backed today, provider-abstracted fo
 ## Status
 
 Core platform is implemented and deployed via CI/CD: auth/RBAC, zone/record search, request
-workflow with policy-driven approvals, Micetro execution, inventory sync, and audit logging.
+workflow with policy-driven approvals, Micetro execution, inventory sync, and audit logging —
+all packed into a single Docker image deployed as one Cloud Run service. Background workflows
+run as Cloud Scheduler-triggered internal endpoints on that same service (no Cloud Run Jobs).
 See [docs/DESIGN_AND_DEMO.md](docs/DESIGN_AND_DEMO.md) for what's live vs. still deferred.
 
 ## Documentation

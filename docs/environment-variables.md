@@ -11,6 +11,7 @@ Runtime config is injected via environment variables; secret values are mounted/
 | `micetro-api-username` | Micetro QA API user |
 | `micetro-api-password` | Micetro QA API password |
 | `app-auth-signing-key` | Signing key for local/test auth session tokens (pre-CIH) |
+| `internal-workflow-token` | Shared secret Cloud Scheduler sends as `X-Internal-Token` when calling `/internal/workflows/*` endpoints — must also be set as the `INTERNAL_WORKFLOW_TOKEN` GitHub Actions secret used by `terraform.yml` |
 
 > [!NOTE]
 > Azure Logic App notification webhook (`logic-app-webhook-url`) and Azure Automation zone backup (`azure-automation-backup-webhook-url`, `azure-automation-backup-callback-secret`, `APP_CALLBACK_BASE_URL`) have been deferred and removed from active deployment pending architectural review.

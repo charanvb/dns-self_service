@@ -15,45 +15,38 @@ Primary goals:
 
 ```mermaid
 flowchart TB
-    User[Portal User] --> UI[FastAPI UI Service on Cloud Run]
+    User[Portal User] --> UI[FastAPI service on Cloud Run\n(single image: web + background workflows)]
+    Scheduler[Cloud Scheduler] -->|POST /internal/workflows/*| UI
 
     UI --> DB[(Azure PostgreSQL)]
     UI --> MIC[(Micetro REST API)]
 
-    SyncJob[Inventory Sync Cloud Run Job] --> MIC
-    SyncJob --> DB
-
-    MigrateJob[DB Migrate Cloud Run Job] --> DB
-
     GH[GitHub Actions CI/CD] --> AR[Artifact Registry]
     GH --> UI
-    GH --> SyncJob
-    GH --> MigrateJob
 
     UI --> SM[Google Secret Manager]
-    SyncJob --> SM
-    MigrateJob --> SM
 ```
 
 ## 3. Runtime Components
 
-- UI service:
+- UI + background workflows (one service, one image):
   - Path: ui/app
   - Framework: FastAPI + Jinja2 templates
-  - Role: serves web pages and JSON APIs for requests, approvals, admin operations
+  - Role: serves web pages and JSON APIs for requests, approvals, admin operations, AND
+    exposes `/internal/workflows/*` endpoints that Cloud Scheduler calls on a schedule
+    (inventory sync today; approval-check/notify/execute/monitor/backup land here over time)
+  - Migrations: `alembic upgrade head` runs as a startup step before the web server starts
+    (no separate migrate image/job)
 
 - Shared domain layer:
   - Path: shared
-  - Role: reusable auth, models, database, policy engine, validation, Micetro provider, executor
-
-- Background jobs:
-  - inventory_sync job (functions/inventory_sync): refreshes DNS zone inventory from Micetro
-  - db-migrate job (shared/database/Dockerfile image): applies Alembic migrations
+  - Role: auth, models, database, policy engine, validation, Micetro provider, executor,
+    and workflow logic (shared/workflows/) used by the internal endpoints
 
 - Infrastructure as code:
   - Path: terraform
   - Tooling: Terraform (Google provider)
-  - Role: Cloud Run services/jobs, IAM, Secret Manager, Artifact Registry
+  - Role: the single Cloud Run service, Cloud Scheduler jobs, IAM, Secret Manager, Artifact Registry
 
 ## 4. Technical Stack
 
@@ -211,9 +204,11 @@ Rationale:
 
 Delivery model:
 - Changes are built and deployed via GitHub Actions.
-- UI deploy pipeline builds and deploys Cloud Run service.
-- DB migrate pipeline applies Alembic migrations as a Cloud Run job.
-- Inventory sync pipeline builds and runs scheduled zone sync job.
+- One pipeline builds the single image and deploys the one Cloud Run service.
+- DB migrations run automatically as a container startup step (`alembic upgrade head`),
+  no separate job/image.
+- Inventory sync runs as a Cloud Scheduler job calling an internal endpoint on the same
+  service; future background workflows follow the same pattern.
 - Terraform pipeline governs infrastructure drift and updates.
 
 Runtime config and secrets:

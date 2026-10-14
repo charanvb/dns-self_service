@@ -31,7 +31,17 @@ variable "secret_ids" {
     "micetro-api-username",
     "micetro-api-password",
     "app-auth-signing-key",
+    "internal-workflow-token",
   ]
+}
+
+# Shared secret Cloud Scheduler sends as the X-Internal-Token header when
+# triggering internal workflow endpoints (/internal/workflows/*). Must match
+# the "internal-workflow-token" Secret Manager secret value. Supplied at
+# `terraform apply` time (e.g. via a GitHub Actions secret → -var), never committed.
+variable "internal_workflow_token" {
+  type      = string
+  sensitive = true
 }
 
 # VPC network/subnetwork that has connectivity to the Azure PostgreSQL instance.

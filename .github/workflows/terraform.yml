@@ -1,5 +1,7 @@
 name: terraform
 
+# Plans on PRs, applies on push to main — the only supported way infra changes
+# reach GCP (no local terraform apply).
 on:
   push:
     branches: [main]
@@ -44,7 +46,8 @@ jobs:
         run: |
           terraform plan \
             -var="project_id=${{ vars.GCP_PROJECT_ID }}" \
-            -var="region=${{ vars.GCP_REGION }}"
+            -var="region=${{ vars.GCP_REGION }}" \
+            -var="internal_workflow_token=${{ secrets.INTERNAL_WORKFLOW_TOKEN }}"
 
   apply:
     name: terraform apply
@@ -77,4 +80,5 @@ jobs:
         run: |
           terraform apply -auto-approve \
             -var="project_id=${{ vars.GCP_PROJECT_ID }}" \
-            -var="region=${{ vars.GCP_REGION }}"
+            -var="region=${{ vars.GCP_REGION }}" \
+            -var="internal_workflow_token=${{ secrets.INTERNAL_WORKFLOW_TOKEN }}"
