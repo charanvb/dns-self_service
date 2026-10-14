@@ -1,0 +1,457 @@
+´╗┐2026-10-14T14:22:02.7062193Z Current runner version: '2.337.0'
+2026-10-14T14:22:02.7089484Z ##[group]Runner Image Provisioner
+2026-10-14T14:22:02.7090620Z Hosted Compute Agent
+2026-10-14T14:22:02.7091418Z Version: 20261002.596
+2026-10-14T14:22:02.7092191Z Commit: c3d12f3313a95f25162a1503be624f3b0617f8c0
+2026-10-14T14:22:02.7093101Z Build Date: 2026-10-02T22:28:27Z
+2026-10-14T14:22:02.7094378Z Worker ID: ***da2067b7-053a-4972-a767-30bb76fe4477***
+2026-10-14T14:22:02.7095284Z Region: westus3
+2026-10-14T14:22:02.7095998Z Cloud: Azure
+2026-10-14T14:22:02.7096680Z ##[endgroup]
+2026-10-14T14:22:02.7098574Z ##[group]Operating System
+2026-10-14T14:22:02.7099345Z Ubuntu
+2026-10-14T14:22:02.7100054Z 24.04.5
+2026-10-14T14:22:02.7100706Z LTS
+2026-10-14T14:22:02.7101338Z ##[endgroup]
+2026-10-14T14:22:02.7102059Z ##[group]Runner Image
+2026-10-14T14:22:02.7102795Z Image: ubuntu-24.04
+2026-10-14T14:22:02.7103521Z Version: 20261004.327.1
+2026-10-14T14:22:02.7104996Z Included Software: https://github.com/actions/runner-images/blob/ubuntu24/20261004.327/images/ubuntu/Ubuntu2404-Readme.md
+2026-10-14T14:22:02.7106613Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu24%2F20261004.327
+2026-10-14T14:22:02.7107679Z ##[endgroup]
+2026-10-14T14:22:02.7109076Z ##[group]GITHUB_TOKEN Permissions
+2026-10-14T14:22:02.7111338Z Contents: read
+2026-10-14T14:22:02.7112102Z Metadata: read
+2026-10-14T14:22:02.7112757Z ##[endgroup]
+2026-10-14T14:22:02.7115331Z Secret source: Actions
+2026-10-14T14:22:02.7116494Z Cache mode: write
+2026-10-14T14:22:02.7117291Z Prepare workflow directory
+2026-10-14T14:22:02.7981511Z Prepare all required actions
+2026-10-14T14:22:02.8061675Z Getting action download info
+2026-10-14T14:22:03.1512480Z Download action repository 'actions/checkout@v4' (SHA:11d5960a326750d5838078e36cf38b85af677262)
+2026-10-14T14:22:03.2637426Z Download action repository 'google-github-actions/auth@v2' (SHA:c200f3691d83b41bf9bbd8638997a462592937ed)
+2026-10-14T14:22:03.8421329Z Download action repository 'google-github-actions/setup-gcloud@v2' (SHA:e427ad8a34f8676edf47cf7d7925499adf3eb74f)
+2026-10-14T14:22:04.5084112Z Complete job name: build, push & deploy UI
+2026-10-14T14:22:04.6059013Z ##[group]Run actions/checkout@v4
+2026-10-14T14:22:04.6060574Z with:
+2026-10-14T14:22:04.6061591Z   repository: charanvb/dns-self_service
+2026-10-14T14:22:04.6069472Z   token: ***
+2026-10-14T14:22:04.6070440Z   ssh-strict: true
+2026-10-14T14:22:04.6071440Z   ssh-user: git
+2026-10-14T14:22:04.6072429Z   persist-credentials: true
+2026-10-14T14:22:04.6073512Z   clean: true
+2026-10-14T14:22:04.6074583Z   sparse-checkout-cone-mode: true
+2026-10-14T14:22:04.6075752Z   fetch-depth: 1
+2026-10-14T14:22:04.6076737Z   fetch-tags: false
+2026-10-14T14:22:04.6077741Z   show-progress: true
+2026-10-14T14:22:04.6078746Z   lfs: false
+2026-10-14T14:22:04.6079714Z   submodules: false
+2026-10-14T14:22:04.6080758Z   set-safe-directory: true
+2026-10-14T14:22:04.6081881Z   allow-unsafe-pr-checkout: false
+2026-10-14T14:22:04.6083373Z env:
+2026-10-14T14:22:04.6084804Z   IMAGE: europe-west4-docker.pkg.dev/ul-fs-t-902550-prj/dns-self-service/ui
+2026-10-14T14:22:04.6086437Z ##[endgroup]
+2026-10-14T14:22:04.7174516Z Syncing repository: charanvb/dns-self_service
+2026-10-14T14:22:04.7177983Z ##[group]Getting Git version info
+2026-10-14T14:22:04.7179734Z Working directory is '/home/runner/work/dns-self_service/dns-self_service'
+2026-10-14T14:22:04.7182237Z [command]/usr/bin/git version
+2026-10-14T14:22:04.7213934Z git version 2.55.0
+2026-10-14T14:22:04.7236686Z ##[endgroup]
+2026-10-14T14:22:04.7252136Z Temporarily overriding HOME='/home/runner/work/_temp/522381f2-442a-486a-901e-d27126f23dfd' before making global git config changes
+2026-10-14T14:22:04.7257105Z Adding repository directory to the temporary git global config as a safe directory
+2026-10-14T14:22:04.7261333Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/dns-self_service/dns-self_service
+2026-10-14T14:22:04.7310644Z Deleting the contents of '/home/runner/work/dns-self_service/dns-self_service'
+2026-10-14T14:22:04.7316275Z ##[group]Initializing the repository
+2026-10-14T14:22:04.7321813Z [command]/usr/bin/git init /home/runner/work/dns-self_service/dns-self_service
+2026-10-14T14:22:04.7423950Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-10-14T14:22:04.7428445Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-10-14T14:22:04.7432761Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-10-14T14:22:04.7435672Z hint: call:
+2026-10-14T14:22:04.7437299Z hint:
+2026-10-14T14:22:04.7439526Z hint: 	git config --global init.defaultBranch <name>
+2026-10-14T14:22:04.7443099Z hint:
+2026-10-14T14:22:04.7445752Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-10-14T14:22:04.7448392Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-10-14T14:22:04.7450173Z hint:
+2026-10-14T14:22:04.7451256Z hint: 	git branch -m <name>
+2026-10-14T14:22:04.7452455Z hint:
+2026-10-14T14:22:04.7454915Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-10-14T14:22:04.7458286Z Initialized empty Git repository in /home/runner/work/dns-self_service/dns-self_service/.git/
+2026-10-14T14:22:04.7462506Z [command]/usr/bin/git remote add origin https://github.com/charanvb/dns-self_service
+2026-10-14T14:22:04.7497929Z ##[endgroup]
+2026-10-14T14:22:04.7501230Z ##[group]Disabling automatic garbage collection
+2026-10-14T14:22:04.7504231Z [command]/usr/bin/git config --local gc.auto 0
+2026-10-14T14:22:04.7536152Z ##[endgroup]
+2026-10-14T14:22:04.7538994Z ##[group]Setting up auth
+2026-10-14T14:22:04.7542007Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-10-14T14:22:04.7580268Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-10-14T14:22:04.7912056Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-10-14T14:22:04.7953549Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-10-14T14:22:04.8158929Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-10-14T14:22:04.8194137Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-10-14T14:22:04.8386850Z [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-10-14T14:22:04.8419802Z ##[endgroup]
+2026-10-14T14:22:04.8422750Z ##[group]Fetching the repository
+2026-10-14T14:22:04.8431908Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +952583496a2edc8133aadcc3d51a08f856d5da4e:refs/remotes/origin/main
+2026-10-14T14:22:05.3859056Z From https://github.com/charanvb/dns-self_service
+2026-10-14T14:22:05.3860043Z  * [new ref]         952583496a2edc8133aadcc3d51a08f856d5da4e -> origin/main
+2026-10-14T14:22:05.3862864Z ##[endgroup]
+2026-10-14T14:22:05.3864116Z ##[group]Determining the checkout info
+2026-10-14T14:22:05.3865251Z ##[endgroup]
+2026-10-14T14:22:05.3870186Z [command]/usr/bin/git sparse-checkout disable
+2026-10-14T14:22:05.3914539Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-10-14T14:22:05.3941602Z ##[group]Checking out the ref
+2026-10-14T14:22:05.3944894Z [command]/usr/bin/git checkout --progress --force -B main refs/remotes/origin/main
+2026-10-14T14:22:05.4032391Z Switched to a new branch 'main'
+2026-10-14T14:22:05.4037339Z branch 'main' set up to track 'origin/main'.
+2026-10-14T14:22:05.4041180Z ##[endgroup]
+2026-10-14T14:22:05.4081772Z [command]/usr/bin/git log -1 --format=%H
+2026-10-14T14:22:05.4102635Z 952583496a2edc8133aadcc3d51a08f856d5da4e
+2026-10-14T14:22:05.4389527Z ##[group]Run google-github-actions/auth@v2
+2026-10-14T14:22:05.4390357Z with:
+2026-10-14T14:22:05.4400667Z   credentials_json: ***
+
+2026-10-14T14:22:05.4401239Z   create_credentials_file: true
+2026-10-14T14:22:05.4401836Z   export_environment_variables: true
+2026-10-14T14:22:05.4402440Z   universe: googleapis.com
+2026-10-14T14:22:05.4402994Z   cleanup_credentials: true
+2026-10-14T14:22:05.4403557Z   access_token_lifetime: 3600s
+2026-10-14T14:22:05.4404305Z   access_token_scopes: https://www.googleapis.com/auth/cloud-platform
+2026-10-14T14:22:05.4405020Z   id_token_include_email: false
+2026-10-14T14:22:05.4405561Z env:
+2026-10-14T14:22:05.4406176Z   IMAGE: europe-west4-docker.pkg.dev/ul-fs-t-902550-prj/dns-self-service/ui
+2026-10-14T14:22:05.4406855Z ##[endgroup]
+2026-10-14T14:22:05.5328671Z Created credentials file at "/home/runner/work/dns-self_service/dns-self_service/gha-creds-19a7205563f90e6b.json"
+2026-10-14T14:22:05.5497889Z ##[group]Run google-github-actions/setup-gcloud@v2
+2026-10-14T14:22:05.5498571Z with:
+2026-10-14T14:22:05.5499093Z   version: latest
+2026-10-14T14:22:05.5499613Z   skip_install: false
+2026-10-14T14:22:05.5500147Z   skip_tool_cache: false
+2026-10-14T14:22:05.5500671Z env:
+2026-10-14T14:22:05.5501316Z   IMAGE: europe-west4-docker.pkg.dev/ul-fs-t-902550-prj/dns-self-service/ui
+2026-10-14T14:22:05.5502343Z   CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE: /home/runner/work/dns-self_service/dns-self_service/gha-creds-19a7205563f90e6b.json
+2026-10-14T14:22:05.5503497Z   GOOGLE_APPLICATION_CREDENTIALS: /home/runner/work/dns-self_service/dns-self_service/gha-creds-19a7205563f90e6b.json
+2026-10-14T14:22:05.5504848Z   GOOGLE_GHA_CREDS_PATH: /home/runner/work/dns-self_service/dns-self_service/gha-creds-19a7205563f90e6b.json
+2026-10-14T14:22:05.5505712Z   CLOUDSDK_CORE_PROJECT: ul-fs-t-902550-prj
+2026-10-14T14:22:05.5506346Z   CLOUDSDK_PROJECT: ul-fs-t-902550-prj
+2026-10-14T14:22:05.5507010Z   GCLOUD_PROJECT: ul-fs-t-902550-prj
+2026-10-14T14:22:05.5507598Z   GCP_PROJECT: ul-fs-t-902550-prj
+2026-10-14T14:22:05.5508221Z   GOOGLE_CLOUD_PROJECT: ul-fs-t-902550-prj
+2026-10-14T14:22:05.5508805Z ##[endgroup]
+2026-10-14T14:22:06.3446015Z [command]/usr/bin/tar xz --warning=no-unknown-keyword --overwrite -C /home/runner/work/_temp/2ad620f7-7a76-4d9b-9f15-b00896f97990 -f /home/runner/work/_temp/e1b95640-23fc-4cea-b94d-f7607e9d526a
+2026-10-14T14:22:21.6596201Z Successfully authenticated
+2026-10-14T14:22:21.6953136Z ##[group]Run gcloud auth configure-docker europe-west4-docker.pkg.dev --quiet
+2026-10-14T14:22:21.6954187Z [36;1mgcloud auth configure-docker europe-west4-docker.pkg.dev --quiet[0m
+2026-10-14T14:22:21.7174934Z shell: /usr/bin/bash -e ***0***
+2026-10-14T14:22:21.7175364Z env:
+2026-10-14T14:22:21.7175798Z   IMAGE: europe-west4-docker.pkg.dev/ul-fs-t-902550-prj/dns-self-service/ui
+2026-10-14T14:22:21.7176536Z   CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE: /home/runner/work/dns-self_service/dns-self_service/gha-creds-19a7205563f90e6b.json
+2026-10-14T14:22:21.7177376Z   GOOGLE_APPLICATION_CREDENTIALS: /home/runner/work/dns-self_service/dns-self_service/gha-creds-19a7205563f90e6b.json
+2026-10-14T14:22:21.7178180Z   GOOGLE_GHA_CREDS_PATH: /home/runner/work/dns-self_service/dns-self_service/gha-creds-19a7205563f90e6b.json
+2026-10-14T14:22:21.7178729Z   CLOUDSDK_CORE_PROJECT: ul-fs-t-902550-prj
+2026-10-14T14:22:21.7179096Z   CLOUDSDK_PROJECT: ul-fs-t-902550-prj
+2026-10-14T14:22:21.7179499Z   GCLOUD_PROJECT: ul-fs-t-902550-prj
+2026-10-14T14:22:21.7179828Z   GCP_PROJECT: ul-fs-t-902550-prj
+2026-10-14T14:22:21.7180171Z   GOOGLE_CLOUD_PROJECT: ul-fs-t-902550-prj
+2026-10-14T14:22:21.7180631Z   CLOUDSDK_METRICS_ENVIRONMENT: github-actions-setup-gcloud
+2026-10-14T14:22:21.7181069Z   CLOUDSDK_METRICS_ENVIRONMENT_VERSION: 2.2.1
+2026-10-14T14:22:21.7181426Z ##[endgroup]
+2026-10-14T14:22:22.2027491Z Adding credentials for: europe-west4-docker.pkg.dev
+2026-10-14T14:22:22.2210735Z Docker configuration file updated.
+2026-10-14T14:22:22.3831934Z ##[group]Run docker build -f ui/Dockerfile -t europe-west4-docker.pkg.dev/ul-fs-t-902550-prj/dns-self-service/ui:952583496a2edc8133aadcc3d51a08f856d5da4e -t europe-west4-docker.pkg.dev/ul-fs-t-902550-prj/dns-self-service/ui:latest .
+2026-10-14T14:22:22.3834064Z [36;1mdocker build -f ui/Dockerfile -t europe-west4-docker.pkg.dev/ul-fs-t-902550-prj/dns-self-service/ui:952583496a2edc8133aadcc3d51a08f856d5da4e -t europe-west4-docker.pkg.dev/ul-fs-t-902550-prj/dns-self-service/ui:latest .[0m
+2026-10-14T14:22:22.3871671Z shell: /usr/bin/bash -e ***0***
+2026-10-14T14:22:22.3872056Z env:
+2026-10-14T14:22:22.3872532Z   IMAGE: europe-west4-docker.pkg.dev/ul-fs-t-902550-prj/dns-self-service/ui
+2026-10-14T14:22:22.3873279Z   CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE: /home/runner/work/dns-self_service/dns-self_service/gha-creds-19a7205563f90e6b.json
+2026-10-14T14:22:22.3874411Z   GOOGLE_APPLICATION_CREDENTIALS: /home/runner/work/dns-self_service/dns-self_service/gha-creds-19a7205563f90e6b.json
+2026-10-14T14:22:22.3875258Z   GOOGLE_GHA_CREDS_PATH: /home/runner/work/dns-self_service/dns-self_service/gha-creds-19a7205563f90e6b.json
+2026-10-14T14:22:22.3875822Z   CLOUDSDK_CORE_PROJECT: ul-fs-t-902550-prj
+2026-10-14T14:22:22.3876199Z   CLOUDSDK_PROJECT: ul-fs-t-902550-prj
+2026-10-14T14:22:22.3876579Z   GCLOUD_PROJECT: ul-fs-t-902550-prj
+2026-10-14T14:22:22.3876945Z   GCP_PROJECT: ul-fs-t-902550-prj
+2026-10-14T14:22:22.3877297Z   GOOGLE_CLOUD_PROJECT: ul-fs-t-902550-prj
+2026-10-14T14:22:22.3877727Z   CLOUDSDK_METRICS_ENVIRONMENT: github-actions-setup-gcloud
+2026-10-14T14:22:22.3878152Z   CLOUDSDK_METRICS_ENVIRONMENT_VERSION: 2.2.1
+2026-10-14T14:22:22.3878506Z ##[endgroup]
+2026-10-14T14:22:22.8638554Z #0 building with "default" instance using docker driver
+2026-10-14T14:22:22.8639298Z 
+2026-10-14T14:22:22.8639494Z #1 [internal] load build definition from Dockerfile
+2026-10-14T14:22:22.8639892Z #1 transferring dockerfile: 854B done
+2026-10-14T14:22:22.8640294Z #1 DONE 0.0s
+2026-10-14T14:22:22.8640544Z 
+2026-10-14T14:22:22.8640922Z #2 [internal] load metadata for docker.io/library/python:3.12-slim
+2026-10-14T14:22:23.0561892Z #2 ...
+2026-10-14T14:22:23.0562278Z 
+2026-10-14T14:22:23.0562668Z #3 [auth] library/python:pull token for registry-1.docker.io
+2026-10-14T14:22:23.0563336Z #3 DONE 0.0s
+2026-10-14T14:22:23.2063252Z 
+2026-10-14T14:22:23.2064180Z #2 [internal] load metadata for docker.io/library/python:3.12-slim
+2026-10-14T14:22:23.5088990Z #2 DONE 0.8s
+2026-10-14T14:22:23.6280619Z 
+2026-10-14T14:22:23.6281263Z #4 [internal] load .dockerignore
+2026-10-14T14:22:23.6281909Z #4 transferring context: 2B done
+2026-10-14T14:22:23.6282417Z #4 DONE 0.0s
+2026-10-14T14:22:23.6282660Z 
+2026-10-14T14:22:23.6282876Z #5 [internal] load build context
+2026-10-14T14:22:23.6283418Z #5 transferring context: 245.93kB done
+2026-10-14T14:22:23.6284102Z #5 DONE 0.0s
+2026-10-14T14:22:23.6284350Z 
+2026-10-14T14:22:23.6285045Z #6 [1/6] FROM docker.io/library/python:3.12-slim@sha256:a6e34c598f2467ed0e9a8d349809fcd8b5c603269512df273a0bb1784edc11b1
+2026-10-14T14:22:23.6286519Z #6 resolve docker.io/library/python:3.12-slim@sha256:a6e34c598f2467ed0e9a8d349809fcd8b5c603269512df273a0bb1784edc11b1 done
+2026-10-14T14:22:23.6287839Z #6 sha256:75b6a36c64a1cf3520fc4b4aae4739d5caa8a6a05c27835a920a61784c9c32f8 0B / 1.29MB 0.1s
+2026-10-14T14:22:23.6288986Z #6 sha256:6912e23eb44595b44dc6d9882b34f305ad6f6e9667cec70b13e5dbc4f8cd97f4 0B / 12.12MB 0.1s
+2026-10-14T14:22:23.6289898Z #6 sha256:a6e34c598f2467ed0e9a8d349809fcd8b5c603269512df273a0bb1784edc11b1 10.37kB / 10.37kB done
+2026-10-14T14:22:23.6290833Z #6 sha256:2b4f19dae3a777dfc3b76730bda1e82e1f66ab2a2686fa93ca78edbfb4f04ffe 1.75kB / 1.75kB done
+2026-10-14T14:22:23.6291592Z #6 sha256:df18428df8a0f9189c84e7424d214b4c50092af1f9dca5842a00c41c39bda316 5.66kB / 5.66kB done
+2026-10-14T14:22:23.6292537Z #6 sha256:ecc510c1e359bdc007b39802570bb7e4dec7d6ebccf357c3201a74299113e05e 5.24MB / 29.84MB 0.1s
+2026-10-14T14:22:23.7610244Z #6 sha256:75b6a36c64a1cf3520fc4b4aae4739d5caa8a6a05c27835a920a61784c9c32f8 1.29MB / 1.29MB 0.1s done
+2026-10-14T14:22:23.7611716Z #6 sha256:ecc510c1e359bdc007b39802570bb7e4dec7d6ebccf357c3201a74299113e05e 24.12MB / 29.84MB 0.2s
+2026-10-14T14:22:23.9121676Z #6 sha256:6912e23eb44595b44dc6d9882b34f305ad6f6e9667cec70b13e5dbc4f8cd97f4 12.12MB / 12.12MB 0.3s done
+2026-10-14T14:22:23.9123116Z #6 sha256:ecc510c1e359bdc007b39802570bb7e4dec7d6ebccf357c3201a74299113e05e 29.84MB / 29.84MB 0.2s done
+2026-10-14T14:22:23.9124562Z #6 extracting sha256:ecc510c1e359bdc007b39802570bb7e4dec7d6ebccf357c3201a74299113e05e 0.1s
+2026-10-14T14:22:23.9125777Z #6 sha256:bbc5a12237474ec0b23b5051260d56d6436a24d70d9cad961adebe7a037ed813 249B / 249B 0.3s
+2026-10-14T14:22:24.0125841Z #6 sha256:bbc5a12237474ec0b23b5051260d56d6436a24d70d9cad961adebe7a037ed813 249B / 249B 0.3s done
+2026-10-14T14:22:24.7086889Z #6 extracting sha256:ecc510c1e359bdc007b39802570bb7e4dec7d6ebccf357c3201a74299113e05e 0.8s done
+2026-10-14T14:22:24.7088167Z #6 extracting sha256:75b6a36c64a1cf3520fc4b4aae4739d5caa8a6a05c27835a920a61784c9c32f8 0.1s done
+2026-10-14T14:22:25.1587380Z #6 extracting sha256:6912e23eb44595b44dc6d9882b34f305ad6f6e9667cec70b13e5dbc4f8cd97f4
+2026-10-14T14:22:25.6819118Z #6 extracting sha256:6912e23eb44595b44dc6d9882b34f305ad6f6e9667cec70b13e5dbc4f8cd97f4 0.5s done
+2026-10-14T14:22:25.6820338Z #6 extracting sha256:bbc5a12237474ec0b23b5051260d56d6436a24d70d9cad961adebe7a037ed813 done
+2026-10-14T14:22:25.6821598Z #6 DONE 2.2s
+2026-10-14T14:22:25.6822119Z 
+2026-10-14T14:22:25.6822916Z #7 [2/6] WORKDIR /app
+2026-10-14T14:22:25.6823437Z #7 DONE 0.0s
+2026-10-14T14:22:25.8429999Z 
+2026-10-14T14:22:25.8430811Z #8 [3/6] COPY ui/requirements.txt /app/ui/requirements.txt
+2026-10-14T14:22:25.8431528Z #8 DONE 0.0s
+2026-10-14T14:22:25.8431812Z 
+2026-10-14T14:22:25.8432184Z #9 [4/6] RUN pip install --no-cache-dir -r /app/ui/requirements.txt
+2026-10-14T14:22:27.2236175Z #9 1.531 Collecting fastapi==0.115.5 (from -r /app/ui/requirements.txt (line 1))
+2026-10-14T14:22:27.4313132Z #9 1.551   Downloading fastapi-0.115.5-py3-none-any.whl.metadata (27 kB)
+2026-10-14T14:22:27.4314410Z #9 1.585 Collecting uvicorn==0.32.1 (from uvicorn[standard]==0.32.1->-r /app/ui/requirements.txt (line 2))
+2026-10-14T14:22:27.4315188Z #9 1.588   Downloading uvicorn-0.32.1-py3-none-any.whl.metadata (6.6 kB)
+2026-10-14T14:22:27.5539402Z #9 1.861 Collecting sqlalchemy==2.0.36 (from -r /app/ui/requirements.txt (line 3))
+2026-10-14T14:22:27.6833273Z #9 1.865   Downloading SQLAlchemy-2.0.36-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl.metadata (9.7 kB)
+2026-10-14T14:22:27.6834739Z #9 1.895 Collecting alembic==1.14.0 (from -r /app/ui/requirements.txt (line 4))
+2026-10-14T14:22:27.6835551Z #9 1.898   Downloading alembic-1.14.0-py3-none-any.whl.metadata (7.4 kB)
+2026-10-14T14:22:27.6836543Z #9 1.952 Collecting psycopg2-binary==2.9.10 (from -r /app/ui/requirements.txt (line 5))
+2026-10-14T14:22:27.6837848Z #9 1.956   Downloading psycopg2_binary-2.9.10-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl.metadata (4.9 kB)
+2026-10-14T14:22:27.6839172Z #9 1.991 Collecting bcrypt==4.2.1 (from -r /app/ui/requirements.txt (line 6))
+2026-10-14T14:22:27.8002169Z #9 1.994   Downloading bcrypt-4.2.1-cp39-abi3-manylinux_2_28_x86_64.whl.metadata (9.8 kB)
+2026-10-14T14:22:27.8003305Z #9 2.015 Collecting pyjwt==2.10.1 (from -r /app/ui/requirements.txt (line 7))
+2026-10-14T14:22:27.8004573Z #9 2.018   Downloading PyJWT-2.10.1-py3-none-any.whl.metadata (4.0 kB)
+2026-10-14T14:22:27.8005657Z #9 2.108 Collecting pydantic==2.10.2 (from -r /app/ui/requirements.txt (line 8))
+2026-10-14T14:22:27.9174193Z #9 2.112   Downloading pydantic-2.10.2-py3-none-any.whl.metadata (170 kB)
+2026-10-14T14:22:27.9175057Z #9 2.138 Collecting jinja2==3.1.4 (from -r /app/ui/requirements.txt (line 9))
+2026-10-14T14:22:27.9175827Z #9 2.141   Downloading jinja2-3.1.4-py3-none-any.whl.metadata (2.6 kB)
+2026-10-14T14:22:27.9176704Z #9 2.157 Collecting python-multipart==0.0.17 (from -r /app/ui/requirements.txt (line 10))
+2026-10-14T14:22:27.9178114Z #9 2.161   Downloading python_multipart-0.0.17-py3-none-any.whl.metadata (1.8 kB)
+2026-10-14T14:22:27.9179072Z #9 2.188 Collecting requests==2.32.3 (from -r /app/ui/requirements.txt (line 11))
+2026-10-14T14:22:27.9180144Z #9 2.191   Downloading requests-2.32.3-py3-none-any.whl.metadata (4.6 kB)
+2026-10-14T14:22:27.9181214Z #9 2.225 Collecting starlette<0.42.0,>=0.40.0 (from fastapi==0.115.5->-r /app/ui/requirements.txt (line 1))
+2026-10-14T14:22:28.1353704Z #9 2.228   Downloading starlette-0.41.3-py3-none-any.whl.metadata (6.0 kB)
+2026-10-14T14:22:28.1354917Z #9 2.278 Collecting typing-extensions>=4.8.0 (from fastapi==0.115.5->-r /app/ui/requirements.txt (line 1))
+2026-10-14T14:22:28.1355729Z #9 2.281   Downloading typing_extensions-4.16.0-py3-none-any.whl.metadata (3.3 kB)
+2026-10-14T14:22:28.1356528Z #9 2.303 Collecting click>=7.0 (from uvicorn==0.32.1->uvicorn[standard]==0.32.1->-r /app/ui/requirements.txt (line 2))
+2026-10-14T14:22:28.1357307Z #9 2.307   Downloading click-8.5.0-py3-none-any.whl.metadata (2.6 kB)
+2026-10-14T14:22:28.1358062Z #9 2.321 Collecting h11>=0.8 (from uvicorn==0.32.1->uvicorn[standard]==0.32.1->-r /app/ui/requirements.txt (line 2))
+2026-10-14T14:22:28.1358765Z #9 2.324   Downloading h11-0.16.0-py3-none-any.whl.metadata (8.3 kB)
+2026-10-14T14:22:28.1359463Z #9 2.443 Collecting greenlet!=0.4.17 (from sqlalchemy==2.0.36->-r /app/ui/requirements.txt (line 3))
+2026-10-14T14:22:28.3469266Z #9 2.447   Downloading greenlet-3.5.6-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl.metadata (3.8 kB)
+2026-10-14T14:22:28.3469997Z #9 2.476 Collecting Mako (from alembic==1.14.0->-r /app/ui/requirements.txt (line 4))
+2026-10-14T14:22:28.3470545Z #9 2.479   Downloading mako-1.4.3-py3-none-any.whl.metadata (2.9 kB)
+2026-10-14T14:22:28.3471142Z #9 2.501 Collecting annotated-types>=0.6.0 (from pydantic==2.10.2->-r /app/ui/requirements.txt (line 8))
+2026-10-14T14:22:28.3471763Z #9 2.504   Downloading annotated_types-0.8.0-py3-none-any.whl.metadata (15 kB)
+2026-10-14T14:22:28.7385792Z #9 3.046 Collecting pydantic-core==2.27.1 (from pydantic==2.10.2->-r /app/ui/requirements.txt (line 8))
+2026-10-14T14:22:28.9446989Z #9 3.049   Downloading pydantic_core-2.27.1-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl.metadata (6.6 kB)
+2026-10-14T14:22:28.9448061Z #9 3.137 Collecting MarkupSafe>=2.0 (from jinja2==3.1.4->-r /app/ui/requirements.txt (line 9))
+2026-10-14T14:22:28.9449114Z #9 3.141   Downloading markupsafe-3.0.4-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl.metadata (2.7 kB)
+2026-10-14T14:22:28.9449973Z #9 3.252 Collecting charset-normalizer<4,>=2 (from requests==2.32.3->-r /app/ui/requirements.txt (line 11))
+2026-10-14T14:22:29.0663275Z #9 3.255   Downloading charset_normalizer-3.5.2-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl.metadata (46 kB)
+2026-10-14T14:22:29.0664622Z #9 3.277 Collecting idna<4,>=2.5 (from requests==2.32.3->-r /app/ui/requirements.txt (line 11))
+2026-10-14T14:22:29.0665752Z #9 3.280   Downloading idna-3.20-py3-none-any.whl.metadata (7.2 kB)
+2026-10-14T14:22:29.0668008Z #9 3.309 Collecting urllib3<3,>=1.21.1 (from requests==2.32.3->-r /app/ui/requirements.txt (line 11))
+2026-10-14T14:22:29.0669114Z #9 3.312   Downloading urllib3-2.8.0-py3-none-any.whl.metadata (7.4 kB)
+2026-10-14T14:22:29.0670137Z #9 3.336 Collecting certifi>=2017.4.17 (from requests==2.32.3->-r /app/ui/requirements.txt (line 11))
+2026-10-14T14:22:29.0671095Z #9 3.339   Downloading certifi-2026.7.22-py3-none-any.whl.metadata (2.5 kB)
+2026-10-14T14:22:29.0671846Z #9 3.374 Collecting httptools>=0.6.3 (from uvicorn[standard]==0.32.1->-r /app/ui/requirements.txt (line 2))
+2026-10-14T14:22:29.1694237Z #9 3.377   Downloading httptools-0.9.0-cp312-cp312-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl.metadata (3.5 kB)
+2026-10-14T14:22:29.1695586Z #9 3.397 Collecting python-dotenv>=0.13 (from uvicorn[standard]==0.32.1->-r /app/ui/requirements.txt (line 2))
+2026-10-14T14:22:29.1696488Z #9 3.400   Downloading python_dotenv-1.2.4-py3-none-any.whl.metadata (29 kB)
+2026-10-14T14:22:29.1697593Z #9 3.435 Collecting pyyaml>=5.1 (from uvicorn[standard]==0.32.1->-r /app/ui/requirements.txt (line 2))
+2026-10-14T14:22:29.1698370Z #9 3.438   Downloading pyyaml-6.0.3-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl.metadata (2.4 kB)
+2026-10-14T14:22:29.1699350Z #9 3.477 Collecting uvloop!=0.15.0,!=0.15.1,>=0.14.0 (from uvicorn[standard]==0.32.1->-r /app/ui/requirements.txt (line 2))
+2026-10-14T14:22:29.3344980Z #9 3.480   Downloading uvloop-0.23.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl.metadata (5.1 kB)
+2026-10-14T14:22:29.3346422Z #9 3.545 Collecting watchfiles>=0.13 (from uvicorn[standard]==0.32.1->-r /app/ui/requirements.txt (line 2))
+2026-10-14T14:22:29.3347732Z #9 3.548   Downloading watchfiles-1.3.0-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl.metadata (4.9 kB)
+2026-10-14T14:22:29.3349139Z #9 3.642 Collecting websockets>=10.4 (from uvicorn[standard]==0.32.1->-r /app/ui/requirements.txt (line 2))
+2026-10-14T14:22:29.4398036Z #9 3.646   Downloading websockets-17.2-cp312-cp312-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl.metadata (6.3 kB)
+2026-10-14T14:22:29.4399051Z #9 3.689 Collecting anyio<5,>=3.4.0 (from starlette<0.42.0,>=0.40.0->fastapi==0.115.5->-r /app/ui/requirements.txt (line 1))
+2026-10-14T14:22:29.4399764Z #9 3.692   Downloading anyio-4.15.1-py3-none-any.whl.metadata (4.7 kB)
+2026-10-14T14:22:29.4400268Z #9 3.720 Downloading fastapi-0.115.5-py3-none-any.whl (94 kB)
+2026-10-14T14:22:29.4400793Z #9 3.724 Downloading uvicorn-0.32.1-py3-none-any.whl (63 kB)
+2026-10-14T14:22:29.4401438Z #9 3.727 Downloading SQLAlchemy-2.0.36-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (3.2 MB)
+2026-10-14T14:22:29.5401723Z #9 3.747    ÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöü 3.2/3.2 MB 245.4 MB/s eta 0:00:00
+2026-10-14T14:22:29.5409915Z #9 3.751 Downloading alembic-1.14.0-py3-none-any.whl (233 kB)
+2026-10-14T14:22:29.5411097Z #9 3.755 Downloading psycopg2_binary-2.9.10-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (3.0 MB)
+2026-10-14T14:22:29.5412430Z #9 3.761    ÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöü 3.0/3.0 MB 631.9 MB/s eta 0:00:00
+2026-10-14T14:22:29.5413128Z #9 3.765 Downloading bcrypt-4.2.1-cp39-abi3-manylinux_2_28_x86_64.whl (278 kB)
+2026-10-14T14:22:29.5413622Z #9 3.768 Downloading PyJWT-2.10.1-py3-none-any.whl (22 kB)
+2026-10-14T14:22:29.5414333Z #9 3.773 Downloading pydantic-2.10.2-py3-none-any.whl (456 kB)
+2026-10-14T14:22:29.5414838Z #9 3.777 Downloading jinja2-3.1.4-py3-none-any.whl (133 kB)
+2026-10-14T14:22:29.5415350Z #9 3.780 Downloading python_multipart-0.0.17-py3-none-any.whl (24 kB)
+2026-10-14T14:22:29.5415897Z #9 3.783 Downloading requests-2.32.3-py3-none-any.whl (64 kB)
+2026-10-14T14:22:29.5416557Z #9 3.789 Downloading pydantic_core-2.27.1-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (2.2 MB)
+2026-10-14T14:22:29.5417666Z #9 3.794    ÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöü 2.2/2.2 MB 617.3 MB/s eta 0:00:00
+2026-10-14T14:22:29.5418252Z #9 3.798 Downloading annotated_types-0.8.0-py3-none-any.whl (13 kB)
+2026-10-14T14:22:29.5418753Z #9 3.801 Downloading certifi-2026.7.22-py3-none-any.whl (136 kB)
+2026-10-14T14:22:29.5419508Z #9 3.805 Downloading charset_normalizer-3.5.2-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl (257 kB)
+2026-10-14T14:22:29.5420222Z #9 3.808 Downloading click-8.5.0-py3-none-any.whl (125 kB)
+2026-10-14T14:22:29.5420919Z #9 3.812 Downloading greenlet-3.5.6-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl (621 kB)
+2026-10-14T14:22:29.5421693Z #9 3.815    ÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöü 621.4/621.4 kB 956.4 MB/s eta 0:00:00
+2026-10-14T14:22:29.5422139Z #9 3.818 Downloading h11-0.16.0-py3-none-any.whl (37 kB)
+2026-10-14T14:22:29.5422729Z #9 3.822 Downloading httptools-0.9.0-cp312-cp312-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl (552 kB)
+2026-10-14T14:22:29.5423449Z #9 3.824    ÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöü 552.8/552.8 kB 930.9 MB/s eta 0:00:00
+2026-10-14T14:22:29.5424391Z #9 3.828 Downloading idna-3.20-py3-none-any.whl (69 kB)
+2026-10-14T14:22:29.5425010Z #9 3.831 Downloading markupsafe-3.0.4-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl (22 kB)
+2026-10-14T14:22:29.5425773Z #9 3.834 Downloading python_dotenv-1.2.4-py3-none-any.whl (23 kB)
+2026-10-14T14:22:29.5427053Z #9 3.838 Downloading pyyaml-6.0.3-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl (807 kB)
+2026-10-14T14:22:29.5429018Z #9 3.841    ÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöü 807.9/807.9 kB 954.7 MB/s eta 0:00:00
+2026-10-14T14:22:29.5429916Z #9 3.844 Downloading starlette-0.41.3-py3-none-any.whl (73 kB)
+2026-10-14T14:22:29.5430691Z #9 3.848 Downloading typing_extensions-4.16.0-py3-none-any.whl (45 kB)
+2026-10-14T14:22:29.6594763Z #9 3.852 Downloading urllib3-2.8.0-py3-none-any.whl (135 kB)
+2026-10-14T14:22:29.6596126Z #9 3.855 Downloading uvloop-0.23.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl (4.5 MB)
+2026-10-14T14:22:29.6597705Z #9 3.863    ÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöüÔöü 4.5/4.5 MB 816.4 MB/s eta 0:00:00
+2026-10-14T14:22:29.6598770Z #9 3.867 Downloading watchfiles-1.3.0-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (458 kB)
+2026-10-14T14:22:29.6599987Z #9 3.870 Downloading websockets-17.2-cp312-cp312-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl (225 kB)
+2026-10-14T14:22:29.6601012Z #9 3.874 Downloading mako-1.4.3-py3-none-any.whl (80 kB)
+2026-10-14T14:22:29.6601783Z #9 3.877 Downloading anyio-4.15.1-py3-none-any.whl (132 kB)
+2026-10-14T14:22:29.6604770Z #9 3.967 Installing collected packages: websockets, uvloop, urllib3, typing-extensions, pyyaml, python-multipart, python-dotenv, pyjwt, psycopg2-binary, MarkupSafe, idna, httptools, h11, greenlet, click, charset-normalizer, certifi, bcrypt, annotated-types, uvicorn, sqlalchemy, requests, pydantic-core, Mako, jinja2, anyio, watchfiles, starlette, pydantic, alembic, fastapi
+2026-10-14T14:22:32.4426892Z #9 6.750 Successfully installed Mako-1.4.3 MarkupSafe-3.0.4 alembic-1.14.0 annotated-types-0.8.0 anyio-4.15.1 bcrypt-4.2.1 certifi-2026.7.22 charset-normalizer-3.5.2 click-8.5.0 fastapi-0.115.5 greenlet-3.5.6 h11-0.16.0 httptools-0.9.0 idna-3.20 jinja2-3.1.4 psycopg2-binary-2.9.10 pydantic-2.10.2 pydantic-core-2.27.1 pyjwt-2.10.1 python-dotenv-1.2.4 python-multipart-0.0.17 pyyaml-6.0.3 requests-2.32.3 sqlalchemy-2.0.36 starlette-0.41.3 typing-extensions-4.16.0 urllib3-2.8.0 uvicorn-0.32.1 uvloop-0.23.0 watchfiles-1.3.0 websockets-17.2
+2026-10-14T14:22:32.6751948Z #9 6.750 WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+2026-10-14T14:22:32.6753611Z #9 6.832 
+2026-10-14T14:22:32.6754281Z #9 6.832 [notice] A new release of pip is available: 25.0.1 -> 26.2.1
+2026-10-14T14:22:32.6754881Z #9 6.832 [notice] To update, run: pip install --upgrade pip
+2026-10-14T14:22:32.8045060Z #9 DONE 7.1s
+2026-10-14T14:22:32.9907040Z 
+2026-10-14T14:22:32.9907734Z #10 [5/6] COPY shared /app/shared
+2026-10-14T14:22:32.9908341Z #10 DONE 0.0s
+2026-10-14T14:22:32.9908588Z 
+2026-10-14T14:22:32.9908931Z #11 [6/6] COPY ui/app /app/ui/app
+2026-10-14T14:22:32.9909484Z #11 DONE 0.0s
+2026-10-14T14:22:32.9926646Z 
+2026-10-14T14:22:32.9928562Z #12 exporting to image
+2026-10-14T14:22:32.9929116Z #12 exporting layers
+2026-10-14T14:22:33.5580242Z #12 exporting layers 0.7s done
+2026-10-14T14:22:33.5760509Z #12 writing image sha256:fce8da55563734e4802fa5dd8990b9cea6cf0ce8f0502f9f82eb189abc740d27 done
+2026-10-14T14:22:33.5761565Z #12 naming to europe-west4-docker.pkg.dev/ul-fs-t-902550-prj/dns-self-service/ui:952583496a2edc8133aadcc3d51a08f856d5da4e done
+2026-10-14T14:22:33.5762652Z #12 naming to europe-west4-docker.pkg.dev/ul-fs-t-902550-prj/dns-self-service/ui:latest done
+2026-10-14T14:22:33.5763236Z #12 DONE 0.7s
+2026-10-14T14:22:33.5837623Z ##[group]Run docker push europe-west4-docker.pkg.dev/ul-fs-t-902550-prj/dns-self-service/ui:952583496a2edc8133aadcc3d51a08f856d5da4e
+2026-10-14T14:22:33.5838730Z [36;1mdocker push europe-west4-docker.pkg.dev/ul-fs-t-902550-prj/dns-self-service/ui:952583496a2edc8133aadcc3d51a08f856d5da4e[0m
+2026-10-14T14:22:33.5839520Z [36;1mdocker push europe-west4-docker.pkg.dev/ul-fs-t-902550-prj/dns-self-service/ui:latest[0m
+2026-10-14T14:22:33.5876706Z shell: /usr/bin/bash -e ***0***
+2026-10-14T14:22:33.5877082Z env:
+2026-10-14T14:22:33.5877526Z   IMAGE: europe-west4-docker.pkg.dev/ul-fs-t-902550-prj/dns-self-service/ui
+2026-10-14T14:22:33.5878254Z   CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE: /home/runner/work/dns-self_service/dns-self_service/gha-creds-19a7205563f90e6b.json
+2026-10-14T14:22:33.5879771Z   GOOGLE_APPLICATION_CREDENTIALS: /home/runner/work/dns-self_service/dns-self_service/gha-creds-19a7205563f90e6b.json
+2026-10-14T14:22:33.5880581Z   GOOGLE_GHA_CREDS_PATH: /home/runner/work/dns-self_service/dns-self_service/gha-creds-19a7205563f90e6b.json
+2026-10-14T14:22:33.5881135Z   CLOUDSDK_CORE_PROJECT: ul-fs-t-902550-prj
+2026-10-14T14:22:33.5881493Z   CLOUDSDK_PROJECT: ul-fs-t-902550-prj
+2026-10-14T14:22:33.5881831Z   GCLOUD_PROJECT: ul-fs-t-902550-prj
+2026-10-14T14:22:33.5882153Z   GCP_PROJECT: ul-fs-t-902550-prj
+2026-10-14T14:22:33.5882482Z   GOOGLE_CLOUD_PROJECT: ul-fs-t-902550-prj
+2026-10-14T14:22:33.5882891Z   CLOUDSDK_METRICS_ENVIRONMENT: github-actions-setup-gcloud
+2026-10-14T14:22:33.5883298Z   CLOUDSDK_METRICS_ENVIRONMENT_VERSION: 2.2.1
+2026-10-14T14:22:33.5883631Z ##[endgroup]
+2026-10-14T14:22:34.3770257Z The push refers to repository [europe-west4-docker.pkg.dev/ul-fs-t-902550-prj/dns-self-service/ui]
+2026-10-14T14:22:35.3144671Z 0ddf0006f081: Preparing
+2026-10-14T14:22:35.3145205Z ab714d1792ff: Preparing
+2026-10-14T14:22:35.3145490Z 020513fffa53: Preparing
+2026-10-14T14:22:35.3145857Z ad158b44e66d: Preparing
+2026-10-14T14:22:35.3146268Z de8499c69f2c: Preparing
+2026-10-14T14:22:35.3146717Z dca2a125b490: Preparing
+2026-10-14T14:22:35.3147106Z b361fa3b9794: Preparing
+2026-10-14T14:22:35.3147526Z e1fa2746ad6d: Preparing
+2026-10-14T14:22:35.3147892Z 15f1c8eb1ab1: Preparing
+2026-10-14T14:22:35.3148158Z dca2a125b490: Waiting
+2026-10-14T14:22:35.3148431Z b361fa3b9794: Waiting
+2026-10-14T14:22:35.3148686Z e1fa2746ad6d: Waiting
+2026-10-14T14:22:35.3148946Z 15f1c8eb1ab1: Waiting
+2026-10-14T14:22:37.1894998Z de8499c69f2c: Pushed
+2026-10-14T14:22:37.2459605Z ad158b44e66d: Pushed
+2026-10-14T14:22:37.4039998Z dca2a125b490: Layer already exists
+2026-10-14T14:22:37.4759803Z b361fa3b9794: Layer already exists
+2026-10-14T14:22:37.9463625Z 0ddf0006f081: Pushed
+2026-10-14T14:22:38.3442230Z e1fa2746ad6d: Layer already exists
+2026-10-14T14:22:38.6844342Z ab714d1792ff: Pushed
+2026-10-14T14:22:42.0547047Z 020513fffa53: Pushed
+2026-10-14T14:22:44.0394746Z 15f1c8eb1ab1: Pushed
+2026-10-14T14:22:46.2356945Z 952583496a2edc8133aadcc3d51a08f856d5da4e: digest: sha256:1455015189704d5c0aa21fc2884606f5640c9bec476081a601968381c7ca1b40 size: 2202
+2026-10-14T14:22:46.8451220Z The push refers to repository [europe-west4-docker.pkg.dev/ul-fs-t-902550-prj/dns-self-service/ui]
+2026-10-14T14:22:47.0165429Z 0ddf0006f081: Preparing
+2026-10-14T14:22:47.0166201Z ab714d1792ff: Preparing
+2026-10-14T14:22:47.0166968Z 020513fffa53: Preparing
+2026-10-14T14:22:47.0167752Z ad158b44e66d: Preparing
+2026-10-14T14:22:47.0168293Z de8499c69f2c: Preparing
+2026-10-14T14:22:47.0168739Z dca2a125b490: Preparing
+2026-10-14T14:22:47.0169225Z b361fa3b9794: Preparing
+2026-10-14T14:22:47.0169716Z e1fa2746ad6d: Preparing
+2026-10-14T14:22:47.0170202Z 15f1c8eb1ab1: Preparing
+2026-10-14T14:22:47.0170693Z dca2a125b490: Waiting
+2026-10-14T14:22:47.0171154Z b361fa3b9794: Waiting
+2026-10-14T14:22:47.0171606Z e1fa2746ad6d: Waiting
+2026-10-14T14:22:47.0171980Z 15f1c8eb1ab1: Waiting
+2026-10-14T14:22:47.4297150Z ad158b44e66d: Layer already exists
+2026-10-14T14:22:47.4317029Z 0ddf0006f081: Layer already exists
+2026-10-14T14:22:47.4334370Z 020513fffa53: Layer already exists
+2026-10-14T14:22:47.4340020Z ab714d1792ff: Layer already exists
+2026-10-14T14:22:47.4459658Z de8499c69f2c: Layer already exists
+2026-10-14T14:22:47.6310382Z 15f1c8eb1ab1: Layer already exists
+2026-10-14T14:22:47.6365530Z dca2a125b490: Layer already exists
+2026-10-14T14:22:47.6449936Z e1fa2746ad6d: Layer already exists
+2026-10-14T14:22:47.6508970Z b361fa3b9794: Layer already exists
+2026-10-14T14:22:48.1470537Z latest: digest: sha256:1455015189704d5c0aa21fc2884606f5640c9bec476081a601968381c7ca1b40 size: 2202
+2026-10-14T14:22:48.1526391Z ##[group]Run gcloud run deploy dns-self-service-ui \
+2026-10-14T14:22:48.1526994Z [36;1mgcloud run deploy dns-self-service-ui \[0m
+2026-10-14T14:22:48.1527826Z [36;1m  --image=europe-west4-docker.pkg.dev/ul-fs-t-902550-prj/dns-self-service/ui:952583496a2edc8133aadcc3d51a08f856d5da4e \[0m
+2026-10-14T14:22:48.1528590Z [36;1m  --region=europe-west4 \[0m
+2026-10-14T14:22:48.1529006Z [36;1m  --project=ul-fs-t-902550-prj[0m
+2026-10-14T14:22:48.1567610Z shell: /usr/bin/bash -e ***0***
+2026-10-14T14:22:48.1567952Z env:
+2026-10-14T14:22:48.1568364Z   IMAGE: europe-west4-docker.pkg.dev/ul-fs-t-902550-prj/dns-self-service/ui
+2026-10-14T14:22:48.1569102Z   CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE: /home/runner/work/dns-self_service/dns-self_service/gha-creds-19a7205563f90e6b.json
+2026-10-14T14:22:48.1569926Z   GOOGLE_APPLICATION_CREDENTIALS: /home/runner/work/dns-self_service/dns-self_service/gha-creds-19a7205563f90e6b.json
+2026-10-14T14:22:48.1570732Z   GOOGLE_GHA_CREDS_PATH: /home/runner/work/dns-self_service/dns-self_service/gha-creds-19a7205563f90e6b.json
+2026-10-14T14:22:48.1571270Z   CLOUDSDK_CORE_PROJECT: ul-fs-t-902550-prj
+2026-10-14T14:22:48.1571624Z   CLOUDSDK_PROJECT: ul-fs-t-902550-prj
+2026-10-14T14:22:48.1571954Z   GCLOUD_PROJECT: ul-fs-t-902550-prj
+2026-10-14T14:22:48.1572312Z   GCP_PROJECT: ul-fs-t-902550-prj
+2026-10-14T14:22:48.1572653Z   GOOGLE_CLOUD_PROJECT: ul-fs-t-902550-prj
+2026-10-14T14:22:48.1573050Z   CLOUDSDK_METRICS_ENVIRONMENT: github-actions-setup-gcloud
+2026-10-14T14:22:48.1573468Z   CLOUDSDK_METRICS_ENVIRONMENT_VERSION: 2.2.1
+2026-10-14T14:22:48.1574088Z ##[endgroup]
+2026-10-14T14:22:51.3815546Z Deploying container to Cloud Run service [dns-self-service-ui] in project [ul-fs-t-902550-prj] region [europe-west4]
+2026-10-14T14:22:51.3816413Z Deploying...
+2026-10-14T14:22:59.1404303Z Creating Revision....................................................................failed
+2026-10-14T14:22:59.1404873Z Deployment failed
+2026-10-14T14:22:59.2031973Z ERROR: (gcloud.run.deploy) spec.template.spec.containers[0].env[7].value_from.secret_key_ref.name: Secret projects/58507491499/secrets/internal-workflow-token/versions/latest was not found
+2026-10-14T14:22:59.5031822Z ##[error]Process completed with exit code 1.
+2026-10-14T14:22:59.5224391Z Post job cleanup.
+2026-10-14T14:22:59.6131843Z Removed exported credentials at "/home/runner/work/dns-self_service/dns-self_service/gha-creds-19a7205563f90e6b.json".
+2026-10-14T14:22:59.6281060Z Post job cleanup.
+2026-10-14T14:22:59.7229968Z [command]/usr/bin/git version
+2026-10-14T14:22:59.7268978Z git version 2.55.0
+2026-10-14T14:22:59.7307413Z Temporarily overriding HOME='/home/runner/work/_temp/2c6192b3-654a-41a0-8e28-e402d68e830e' before making global git config changes
+2026-10-14T14:22:59.7308962Z Adding repository directory to the temporary git global config as a safe directory
+2026-10-14T14:22:59.7313287Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/dns-self_service/dns-self_service
+2026-10-14T14:22:59.7350844Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-10-14T14:22:59.7385613Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-10-14T14:22:59.7586872Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-10-14T14:22:59.7614459Z http.https://github.com/.extraheader
+2026-10-14T14:22:59.7625647Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+2026-10-14T14:22:59.7661862Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-10-14T14:22:59.7922621Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-10-14T14:22:59.7956611Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-10-14T14:22:59.8320795Z Cleaning up orphan processes
+2026-10-14T14:22:59.8631893Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, google-github-actions/auth@v2, google-github-actions/setup-gcloud@v2. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
