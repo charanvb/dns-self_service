@@ -51,15 +51,28 @@ module "ui_service" {
 
 # Scheduled trigger for the inventory-sync internal workflow endpoint — the
 # single UI service now does everything, there is no separate Cloud Run Job.
-# The service is IAP-protected (Console Security tab), so the real gate is
-# this IAP IAM binding + the OIDC token the Scheduler job presents below;
-# the X-Internal-Token header is just a defense-in-depth extra.
+# The service is IAP-protected (enabled once, manually, via the Console
+# Security tab — Terraform's provider version doesn't support toggling native
+# Cloud Run IAP yet), so the real gate is this IAP IAM binding + the OIDC
+# token the Scheduler job presents below; X-Internal-Token is defense-in-depth.
 resource "google_iap_web_cloud_run_service_iam_member" "scheduler_access" {
   project                = var.project_id
   location               = var.region
   cloud_run_service_name = "dns-self-service-ui"
   role                   = "roles/iap.httpsResourceAccessor"
   member                 = "serviceAccount:${var.runtime_service_account_email}"
+
+  depends_on = [module.ui_service]
+}
+
+# Lets every Unilever Google Workspace user sign in through IAP to reach the
+# portal itself (end users: requestors, zone admins, cloudops admins).
+resource "google_iap_web_cloud_run_service_iam_member" "org_access" {
+  project                = var.project_id
+  location               = var.region
+  cloud_run_service_name = "dns-self-service-ui"
+  role                   = "roles/iap.httpsResourceAccessor"
+  member                 = "domain:unilever.com"
 
   depends_on = [module.ui_service]
 }
