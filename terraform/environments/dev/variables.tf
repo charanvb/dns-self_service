@@ -10,8 +10,8 @@ variable "region" {
 }
 
 variable "environment" {
-  type        = string
-  default     = "dev"
+  type    = string
+  default = "dev"
 }
 
 # Reusing the existing GitHub Actions deploy SA as the Cloud Run runtime identity too
@@ -42,6 +42,14 @@ variable "secret_ids" {
 variable "internal_workflow_token" {
   type      = string
   sensitive = true
+}
+
+# Client ID (not secret — only the client_secret is) of the custom IAP OAuth
+# client applied via `gcloud iap settings set` at the project level. Needed as
+# the audience for Cloud Scheduler's OIDC token; IAP's default Google-managed
+# client has no usable client ID for service-to-service calls.
+variable "iap_oauth_client_id" {
+  type = string
 }
 
 # VPC network/subnetwork that has connectivity to the Azure PostgreSQL instance.

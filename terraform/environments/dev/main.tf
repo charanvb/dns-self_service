@@ -91,8 +91,11 @@ resource "google_cloud_scheduler_job" "inventory_sync" {
       "X-Internal-Token" = var.internal_workflow_token
     }
     oidc_token {
+      # Audience must be the custom IAP OAuth client ID (IAP's default
+      # Google-managed client has no retrievable ID, so service-to-service
+      # OIDC calls require a custom client — see docs/environment-variables.md).
       service_account_email = var.runtime_service_account_email
-      audience              = module.ui_service.url
+      audience              = var.iap_oauth_client_id
     }
   }
 
