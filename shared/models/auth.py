@@ -1,3 +1,5 @@
+# Local username/password user store + simple RBAC (User <-many-many-> Role).
+# No external IdP today — see docs/environment-variables.md for how users are seeded.
 from sqlalchemy import BigInteger, Boolean, ForeignKey, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 

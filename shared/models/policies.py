@@ -1,3 +1,5 @@
+# Admin-configurable business rules evaluated by shared/policy/engine.py —
+# see that module for how DnsPolicy + PolicyRule rows become allow/reject/approve decisions.
 from sqlalchemy import BigInteger, Boolean, ForeignKey, Index, String
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship

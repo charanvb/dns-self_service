@@ -1,3 +1,5 @@
+# Requestor-facing zone search (self-service-enabled zones only) — reads from
+# the Postgres cache, never live Micetro (contrast with record search, which is live).
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session

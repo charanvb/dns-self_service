@@ -1,5 +1,7 @@
 name: tests
 
+# Runs the unit test suite (tests/unit) on every push/PR — the only automated
+# test gate today (no integration tests against live Micetro/Azure Postgres).
 on:
   push:
     branches: [main]

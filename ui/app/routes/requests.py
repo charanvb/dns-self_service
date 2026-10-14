@@ -1,3 +1,6 @@
+# Core request-creation/listing API — validates each item (FQDN/TTL/record-type
+# rules + policy engine + rate limit), persists the request, then either marks it
+# ready for the Executor or routes it to approval.
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session

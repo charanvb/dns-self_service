@@ -1,3 +1,4 @@
+# bcrypt wrappers for storing/checking user passwords (never store plaintext).
 import bcrypt
 
 

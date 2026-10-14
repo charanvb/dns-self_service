@@ -1,3 +1,4 @@
+# Reusable module for always-on Cloud Run services (currently just the UI).
 resource "google_cloud_run_v2_service" "this" {
   name     = var.service_name
   project  = var.project_id

@@ -1,3 +1,5 @@
+# Maps a DNS record type name to its value validator function, and lists which
+# record types the whole app currently supports (drives UI forms + policy config).
 from shared.validation.record_types import a, aaaa, cname, txt
 
 # Registry — add a new record type here (+ its module) without touching

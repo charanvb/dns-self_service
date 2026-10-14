@@ -1,3 +1,5 @@
+# ApprovalRequest tracks the single approval decision needed for a DnsRequest
+# that requires one; ApprovalAction is the immutable log of who approved/rejected.
 from datetime import datetime
 
 from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, Index, String, Text

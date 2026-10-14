@@ -1,3 +1,4 @@
+# Docker image repo that all GitHub Actions workflows push built images to.
 resource "google_artifact_registry_repository" "this" {
   project       = var.project_id
   location      = var.location

@@ -1,3 +1,5 @@
+# The core request workflow tables: one DnsRequest (the submission) has many
+# DnsRequestItems (individual CREATE/MODIFY/DELETE record changes within it).
 from sqlalchemy import BigInteger, CheckConstraint, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship

@@ -1,3 +1,5 @@
+# CLOUDOPS_ADMIN-only management API: zone admin assignments, zone settings,
+# policies/rules, rate limit, and the audit log viewer.
 import logging
 from datetime import datetime
 

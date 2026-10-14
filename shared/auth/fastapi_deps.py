@@ -1,3 +1,5 @@
+# FastAPI dependencies for auth — get_current_user() reads/validates the
+# session cookie, require_roles() builds a role-gated dependency for routes.
 from fastapi import Depends, HTTPException, Request, status
 
 from shared.auth.session import SESSION_COOKIE_NAME

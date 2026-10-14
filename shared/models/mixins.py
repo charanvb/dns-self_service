@@ -1,3 +1,5 @@
+# Shared created_at/updated_at columns — mix into any model that needs audit
+# timestamps instead of redeclaring the same two columns everywhere.
 from datetime import datetime, timezone
 
 from sqlalchemy import DateTime

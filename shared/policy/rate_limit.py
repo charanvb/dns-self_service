@@ -1,3 +1,4 @@
+# Per-REQUESTOR daily request cap, configurable by CLOUDOPS_ADMIN via system_config.
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import func, select, text

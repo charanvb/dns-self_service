@@ -1,3 +1,4 @@
+# Pydantic request/response shapes for ui/app/routes/approvals.py.
 from pydantic import BaseModel, Field
 
 

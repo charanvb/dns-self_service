@@ -1,3 +1,5 @@
+# Lazily-built, process-wide engine/sessionmaker — FastAPI's get_session()
+# dependency (below) is what request handlers actually use via Depends().
 import os
 
 from sqlalchemy import create_engine

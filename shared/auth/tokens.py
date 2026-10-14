@@ -1,3 +1,5 @@
+# Signs/verifies the JWT stored in the session cookie (see shared/auth/session.py).
+# APP_AUTH_SIGNING_KEY is a GCP Secret Manager secret, injected as an env var at runtime.
 import os
 from datetime import datetime, timedelta, timezone
 

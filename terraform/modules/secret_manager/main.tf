@@ -1,3 +1,5 @@
+# Declares Secret Manager secret containers (DB URL, Micetro creds, JWT signing key,
+# Logic App webhook, etc.) — containers only, values are added manually via gcloud.
 resource "google_secret_manager_secret" "this" {
   for_each  = toset(var.secret_ids)
   project   = var.project_id

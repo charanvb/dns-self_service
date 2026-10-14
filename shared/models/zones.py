@@ -1,3 +1,5 @@
+# Zone inventory + per-zone settings/admin assignments. Actual DNS records are
+# never stored here (see the comment at the bottom of this file).
 from datetime import datetime
 
 from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Index, String, UniqueConstraint

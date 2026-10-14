@@ -1,3 +1,5 @@
+# Provider-agnostic DNS data contracts + interface — today only MicetroProvider
+# implements this; a future GCP Cloud DNS provider would implement the same ABC.
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 

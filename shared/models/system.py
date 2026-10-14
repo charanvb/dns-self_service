@@ -1,3 +1,4 @@
+# Generic settings table — see shared/policy/rate_limit.py for its one current consumer.
 from datetime import datetime
 
 from sqlalchemy import DateTime, String, Text

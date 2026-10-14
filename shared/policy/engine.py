@@ -1,3 +1,5 @@
+# Evaluates a DNS request item against DB-driven rules (dns_policies/policy_rules)
+# and zone settings, returning whether it's allowed and/or needs approval.
 from dataclasses import dataclass, field
 
 from sqlalchemy.orm import Session

@@ -1,3 +1,4 @@
+# Pydantic request/response shapes for ui/app/routes/admin.py.
 from datetime import datetime
 
 from pydantic import BaseModel, Field

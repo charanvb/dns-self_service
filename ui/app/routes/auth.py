@@ -1,3 +1,4 @@
+# Login/logout endpoints — issues the JWT session cookie on successful login.
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session

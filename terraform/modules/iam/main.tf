@@ -1,3 +1,4 @@
+# Creates the shared Cloud Run runtime service account and its baseline project roles.
 resource "google_service_account" "runtime" {
   project      = var.project_id
   account_id   = "${var.name_prefix}-run-sa"

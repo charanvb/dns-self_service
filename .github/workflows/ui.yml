@@ -1,5 +1,7 @@
 name: ui
 
+# Builds the UI Docker image and deploys it straight to Cloud Run on every push
+# that touches ui/** or shared/** on main.
 on:
   push:
     branches: [main]

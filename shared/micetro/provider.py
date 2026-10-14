@@ -1,3 +1,6 @@
+# DNSProvider implementation backed by the Micetro REST API — all Micetro-specific
+# quirks (relative record names, write encoding) are normalized away here so
+# callers only ever see clean ZoneDTO/RecordDTO objects.
 import logging
 
 from shared.dns_provider.base import DNSProvider, RecordDTO, ZoneDTO

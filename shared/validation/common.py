@@ -1,3 +1,4 @@
+# Shared validators (FQDN shape, TTL bounds) reused by every record-type validator.
 import re
 
 _LABEL_RE = re.compile(r"^(?!-)[A-Za-z0-9-]{1,63}(?<!-)$")
