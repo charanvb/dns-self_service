@@ -31,7 +31,7 @@ def _log_committed_audit_rows(session: Session) -> None:
         logger.info("audit event committed", extra=audit_event)
 
 
-def _discard_rolled_back_audit_rows(session: Session, _previous_transaction) -> None:
+def _discard_rolled_back_audit_rows(session: Session) -> None:
     session.info.pop(_PENDING_AUDIT_EVENTS, None)
 
 
