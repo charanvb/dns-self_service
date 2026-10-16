@@ -800,14 +800,25 @@ document.getElementById("submit-request").addEventListener("click", async () => 
       window.location.href = "/requests/" + data.id;
       return;
     }
-    const err = await res.json();
-    let message = "Could not submit the request.";
-    if (typeof err.detail === "string") message = err.detail;
-    else if (err.detail && err.detail.message) message = err.detail.message;
+    const contentType = res.headers.get("content-type") || "";
+    let errorDetail = "";
+    if (contentType.includes("application/json")) {
+      try {
+        const err = await res.json();
+        if (typeof err.detail === "string") errorDetail = err.detail;
+        else if (err.detail && err.detail.message) errorDetail = err.detail.message;
+      } catch (e) {
+        errorDetail = "";
+      }
+    }
+    let message = errorDetail || `Request failed (${res.status}).`;
+    if (res.status >= 500) {
+      message = `The server encountered an error (${res.status}). Check My Requests before retrying.`;
+    }
     errEl.textContent = message;
     errEl.style.display = "block";
   } catch (e) {
-    errEl.textContent = "Could not reach the server.";
+    errEl.textContent = "Could not connect to the server. Check My Requests before retrying in case the request was received.";
     errEl.style.display = "block";
   } finally {
     btn.disabled = false;
