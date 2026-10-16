@@ -1,5 +1,6 @@
 import logging
 import os
+from threading import Event, Thread
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
@@ -14,9 +15,53 @@ from shared.micetro.provider import MicetroProvider
 from shared.models.approvals import ApprovalRequest
 from shared.models.requests import DnsRequest, DnsRequestItem
 from shared.models.zones import DnsZone
-from shared.workflows.queue import WorkflowClaim, claim_next_work, finish_work_attempt
+from shared.workflows.queue import (
+    WorkflowClaim,
+    claim_next_work,
+    finish_work_attempt,
+    renew_work_lease,
+)
 
 logger = logging.getLogger("workflow.execution")
+
+
+class _LeaseHeartbeat:
+    def __init__(self, session_factory: sessionmaker, claim: WorkflowClaim, lease_seconds: int = 300):
+        self.session_factory = session_factory
+        self.claim = claim
+        self.lease_seconds = lease_seconds
+        self.interval_seconds = max(5, min(60, lease_seconds // 3))
+        self.stop_event = Event()
+        self.lease_lost = Event()
+        self.thread = Thread(target=self._run, name=f"lease-{claim.attempt_id}", daemon=True)
+
+    def start(self) -> None:
+        self.thread.start()
+
+    def stop(self) -> None:
+        self.stop_event.set()
+        self.thread.join(timeout=self.interval_seconds + 5)
+
+    def _run(self) -> None:
+        while not self.stop_event.wait(self.interval_seconds):
+            try:
+                if not renew_work_lease(self.session_factory, self.claim, self.lease_seconds):
+                    self.lease_lost.set()
+                    return
+            except Exception:
+                self.lease_lost.set()
+                logger.exception(
+                    "workflow lease renewal failed",
+                    extra={
+                        "request_id": self.claim.request_id,
+                        "operation_id": self.claim.operation_id,
+                        "attempt_id": self.claim.attempt_id,
+                        "worker_id": self.claim.worker_id,
+                        "action": "workflow.lease_renewal_failed",
+                        "state": "LEASE_AT_RISK",
+                    },
+                )
+                return
 
 
 def _load_claim_context(claim: WorkflowClaim, session_factory: sessionmaker):
@@ -75,10 +120,12 @@ def _retry_preflight(provider: MicetroProvider, zone: DnsZone, item: DnsRequestI
 
 def _process_claim(claim: WorkflowClaim, session_factory: sessionmaker | None = None) -> None:
     session_factory = session_factory or get_session_factory()
+    heartbeat = _LeaseHeartbeat(session_factory, claim)
     status = "FAILED"
     error_message = None
     item_status_override = None
     retry_at = None
+    heartbeat.start()
     try:
         context = _load_claim_context(claim, session_factory)
         if context is None:
@@ -142,6 +189,22 @@ def _process_claim(claim: WorkflowClaim, session_factory: sessionmaker | None = 
         )
         status = "FAILED"
         error_message = str(exc)
+    finally:
+        heartbeat.stop()
+
+    if heartbeat.lease_lost.is_set():
+        logger.warning(
+            "worker lost workflow lease; leaving item for recovery",
+            extra={
+                "request_id": claim.request_id,
+                "operation_id": claim.operation_id,
+                "attempt_id": claim.attempt_id,
+                "worker_id": claim.worker_id,
+                "action": "workflow.lease_lost",
+                "state": "NEEDS_RECONCILIATION",
+            },
+        )
+        return
 
     finish_work_attempt(
         session_factory,

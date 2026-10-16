@@ -7,15 +7,16 @@ from sqlalchemy.orm import Session
 
 from shared.auth.fastapi_deps import CurrentUser, get_current_user
 from shared.database.session import get_session
-from shared.executor.engine import trigger_execution
 from shared.micetro.provider import MicetroProvider
 from shared.models.approvals import ApprovalRequest
+from shared.models.execution import AuditLog
 from shared.models.requests import DnsRequest, DnsRequestItem
 from shared.models.zones import DnsZone, ZoneAdmin
 from shared.policy.engine import PolicyEngine
 from shared.policy.rate_limit import RateLimitExceeded, check_request_rate_limit
 from shared.validation.common import ValidationError, validate_fqdn, validate_ttl
 from shared.validation.registry import SUPPORTED_RECORD_TYPES, validate_record_value
+from shared.workflows.queue import enqueue_request_items
 
 from ui.app.schemas import CreateRequestIn, RequestItemOut, RequestOut
 
@@ -233,6 +234,29 @@ def create_request(
         request_row.status = "READY_TO_EXECUTE"
 
     db.add_all(item_rows)
+    db.flush()
+    if not policy_result.requires_approval:
+        enqueue_request_items(db, request_row, zone)
+    db.add(
+        AuditLog(
+            request_id=request_row.id,
+            user_id=user.user_id,
+            action="SUBMIT_REQUEST",
+            entity_type="dns_request",
+            entity_id=str(request_row.id),
+            new_value={
+                "status": request_row.status,
+                "zone_id": zone.id,
+                "item_count": len(item_rows),
+            },
+            extra={
+                "items": [
+                    {"fqdn": row.fqdn, "action": row.action, "record_type": row.record_type}
+                    for row in item_rows
+                ]
+            },
+        )
+    )
     db.commit()
     db.refresh(request_row)
     for row in item_rows:
@@ -247,10 +271,6 @@ def create_request(
             "state": request_row.status,
         },
     )
-
-    if not policy_result.requires_approval:
-        trigger_execution(db, request_row.id)
-        db.refresh(request_row)
 
     return RequestOut(
         id=request_row.id,

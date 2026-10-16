@@ -32,7 +32,7 @@ class WorkflowOutbox(TimestampMixin, Base):
         UniqueConstraint("idempotency_key", name="uq_workflow_outbox_idempotency_key"),
         Index("ix_workflow_outbox_ready", "status", "available_at", "id"),
         Index("ix_workflow_outbox_lease", "status", "lease_expires_at"),
-        Index("ix_workflow_outbox_conflict", "conflict_key", "status"),
+        Index("ix_workflow_outbox_conflict", "conflict_key", "name_conflict_key", "status"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
@@ -44,6 +44,7 @@ class WorkflowOutbox(TimestampMixin, Base):
         ForeignKey("dns_request_items.id", ondelete="CASCADE"), nullable=False
     )
     conflict_key: Mapped[str] = mapped_column(String(700), nullable=False)
+    name_conflict_key: Mapped[str] = mapped_column(String(64), nullable=False)
     payload: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="PENDING")
     attempt_count: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)

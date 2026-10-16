@@ -12,7 +12,7 @@ from shared.models.requests import DnsRequest, DnsRequestItem
 from shared.models.system import SystemConfig
 from shared.models.workflows import WorkflowAttempt, WorkflowConflictLock, WorkflowOutbox
 from shared.models.zones import DnsZone
-from shared.workflows.keys import dns_conflict_key
+from shared.workflows.keys import dns_conflict_key, dns_name_conflict_key
 
 logger = logging.getLogger("workflow.queue")
 _GLOBAL_CONFLICT_KEY = "__DNS_GLOBAL__"
@@ -55,6 +55,7 @@ def enqueue_request_items(session: Session, request: DnsRequest, zone: DnsZone) 
             "request_id": request.id,
             "request_item_id": item.id,
             "conflict_key": dns_conflict_key("micetro", zone.micetro_ref, item.fqdn, item.record_type),
+            "name_conflict_key": dns_name_conflict_key("micetro", zone.micetro_ref, item.fqdn),
             "payload": {"request_id": request.id, "request_item_id": item.id},
             "status": "PENDING",
             "attempt_count": 0,
@@ -101,6 +102,7 @@ def claim_next_work(
                     WorkflowConflictLock.lease_expires_at > now,
                     or_(
                         WorkflowConflictLock.lock_key == WorkflowOutbox.conflict_key,
+                        WorkflowConflictLock.lock_key == WorkflowOutbox.name_conflict_key,
                         WorkflowConflictLock.lock_key == _GLOBAL_CONFLICT_KEY,
                     ),
                 ).exists()
@@ -145,7 +147,7 @@ def claim_next_work(
 
                 attempt_id = str(uuid4())
                 fencing_token = task.fencing_token + 1
-                lock_keys = [task.conflict_key]
+                lock_keys = [task.conflict_key, task.name_conflict_key]
                 if global_lock:
                     lock_keys.append(_GLOBAL_CONFLICT_KEY)
 

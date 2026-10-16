@@ -11,6 +11,7 @@ from sqlalchemy.orm import sessionmaker
 from shared.database.base import Base
 from shared.models.execution import AuditLog
 from shared.models import (
+    ApprovalRequest,
     DnsRequest,
     DnsRequestItem,
     DnsZone,
@@ -19,7 +20,14 @@ from shared.models import (
     WorkflowAttempt,
     WorkflowConflictLock,
     WorkflowOutbox,
+    ZoneAdmin,
 )
+from shared.auth.fastapi_deps import CurrentUser
+from shared.models.approvals import ApprovalAction
+from ui.app.routes.approvals import approve_request
+from ui.app.routes.requests import create_request
+from ui.app.schemas.approvals import ApprovalActionIn
+from ui.app.schemas.requests import CreateRequestIn, RequestItemIn
 from shared.dns_provider.base import RecordDTO
 from shared.executor.engine import _execute_one_item
 from shared.workflows.queue import (
@@ -127,6 +135,122 @@ def test_request_and_outbox_rows_rollback_together(session_factory):
         assert session.scalar(select(func.count()).select_from(WorkflowOutbox)) == 0
 
 
+def test_auto_approved_submission_commits_request_and_outbox_together(session_factory):
+    with session_factory() as session:
+        user = User(
+            username="auto-user",
+            email="auto-user@example.com",
+            display_name="Auto User",
+            password_hash="not-used-in-tests",
+        )
+        zone = DnsZone(
+            zone_name="example.com",
+            micetro_ref="dnsZones/1",
+            requires_approval=False,
+        )
+        session.add_all([user, zone])
+        session.commit()
+        zone_id = zone.id
+        user_id = user.id
+
+        provider = MagicMock()
+        provider.find_records_by_name.return_value = []
+        with patch("ui.app.routes.requests.MicetroProvider", return_value=provider):
+            result = create_request(
+                CreateRequestIn(
+                    zone_id=zone_id,
+                    items=[
+                        RequestItemIn(
+                            action="CREATE",
+                            record_type="A",
+                            fqdn="api.example.com",
+                            value={"ipv4": "192.0.2.4"},
+                        )
+                    ],
+                ),
+                session,
+                CurrentUser(user_id=user_id, username="auto-user", roles=["CLOUDOPS_ADMIN"]),
+            )
+
+        assert result.status == "READY_TO_EXECUTE"
+        provider.create_record.assert_not_called()
+
+    with session_factory() as session:
+        request = session.get(DnsRequest, result.id)
+        item = session.scalar(select(DnsRequestItem).where(DnsRequestItem.request_id == result.id))
+        event = session.scalar(select(WorkflowOutbox).where(WorkflowOutbox.request_item_id == item.id))
+        assert request.status == "READY_TO_EXECUTE"
+        assert item.status == "PENDING"
+        assert event.status == "PENDING"
+
+
+def test_admin_approval_commits_outbox_before_worker_execution(session_factory):
+    with session_factory() as session:
+        user = User(
+            username="approver",
+            email="approver@example.com",
+            display_name="Approver",
+            password_hash="not-used-in-tests",
+        )
+        zone = DnsZone(zone_name="example.com", micetro_ref="dnsZones/1", requires_approval=True)
+        session.add_all([user, zone])
+        session.flush()
+        request = DnsRequest(requestor_id=user.id, zone_id=zone.id, status="PENDING_APPROVAL")
+        session.add(request)
+        session.flush()
+        item = DnsRequestItem(
+            request_id=request.id,
+            action="CREATE",
+            record_type="A",
+            fqdn="api.example.com",
+            new_value={"ipv4": "192.0.2.4"},
+            status="PENDING",
+        )
+        approval = ApprovalRequest(request_id=request.id, zone_id=zone.id, status="PENDING")
+        session.add_all([item, approval, ZoneAdmin(zone_id=zone.id, user_id=user.id)])
+        session.commit()
+        request_id, approval_id, user_id = request.id, approval.id, user.id
+
+        result = approve_request(
+            approval_id,
+            ApprovalActionIn(),
+            session,
+            CurrentUser(user_id=user_id, username="approver", roles=["ZONE_ADMIN"]),
+        )
+        assert result["queued"] is True
+        session.expunge_all()
+
+    with session_factory() as session:
+        request = session.get(DnsRequest, request_id)
+        item = session.scalar(select(DnsRequestItem).where(DnsRequestItem.request_id == request_id))
+        approval = session.get(ApprovalRequest, approval_id)
+        action = session.scalar(select(ApprovalAction).where(ApprovalAction.approval_request_id == approval_id))
+        event = session.scalar(select(WorkflowOutbox).where(WorkflowOutbox.request_item_id == item.id))
+        audit = session.scalar(
+            select(AuditLog).where(AuditLog.request_id == request_id, AuditLog.action == "APPROVE_REQUEST")
+        )
+        assert request.status == "READY_TO_EXECUTE"
+        assert approval.status == "APPROVED"
+        assert action.action == "APPROVE"
+        assert event.status == "PENDING"
+        assert audit is not None
+
+
+def test_enqueue_is_idempotent_per_request_item(session_factory):
+    request_id, item_ids = _seed_request(session_factory, [("api.example.com", "A")])
+    with session_factory.begin() as session:
+        request = session.get(DnsRequest, request_id)
+        zone = session.get(DnsZone, request.zone_id)
+        enqueue_request_items(session, request, zone)
+
+    with session_factory() as session:
+        assert session.scalar(
+            select(func.count()).select_from(WorkflowOutbox).where(
+                WorkflowOutbox.request_item_id == item_ids[0]
+            )
+        ) == 1
+
+
 def test_two_workers_cannot_claim_the_same_item(session_factory):
     _seed_request(session_factory, [("api.example.com", "A")])
     barrier = Barrier(2)
@@ -142,11 +266,12 @@ def test_two_workers_cannot_claim_the_same_item(session_factory):
 
 
 def test_same_record_is_locked_but_independent_record_can_run(session_factory):
-    _seed_request(
+    _, item_ids = _seed_request(
         session_factory,
         [
             ("api.example.com", "A"),
             ("API.EXAMPLE.COM.", "A"),
+            ("api.example.com", "CNAME"),
             ("mail.example.com", "A"),
         ],
     )
@@ -156,6 +281,7 @@ def test_same_record_is_locked_but_independent_record_can_run(session_factory):
 
     assert first is not None
     assert second is not None
+    assert {first.operation_id, second.operation_id} == {item_ids[0], item_ids[3]}
     assert first.conflict_key != second.conflict_key
     assert claim_next_work(session_factory, "worker-c") is None
 
