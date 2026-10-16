@@ -49,6 +49,12 @@ flowchart TB
   - Schedule: every six hours; it upserts zone inventory into PostgreSQL
   - Boundary: DNS request execution is still synchronous in the UI and is not yet a worker
 
+- Request-execution worker (deployed but not active yet):
+  - Separate Cloud Run Job using `python -m shared.worker --mode queue`
+  - Its one-minute Cloud Scheduler trigger is paused until the UI and approval routes write
+    outbox events in the same transaction as their state changes
+  - PostgreSQL stores each work item, its attempts/leases/fencing token, and its conflict locks
+
 - Shared domain layer:
   - Path: shared
   - Role: auth, models, database, policy engine, validation, Micetro provider, executor,
@@ -120,6 +126,9 @@ Execution and observability:
 Operational support:
 - dns_sync_state
 - dns_zone_backups
+- workflow_outbox
+- workflow_attempts
+- workflow_conflict_locks
 
 ### 5.2 Logical ERD
 
@@ -215,7 +224,7 @@ Rationale:
 
 Delivery model:
 - Changes are built and deployed via GitHub Actions.
-- The UI and inventory-sync Job share one Docker image and execution code. This environment
+- The UI and background Jobs share one Docker image and execution code. This environment
   reuses the existing `ul-fs-t-902550-svc01` service account for deployment, UI, worker and
   Scheduler; separate least-privilege identities remain a possible later hardening step.
 - UI DB migrations run at UI container startup (`alembic upgrade head`).

@@ -161,6 +161,18 @@ class TestTargetedRecordLookup(unittest.TestCase):
         self.assertIn("filter", kwargs["params"])
         self.assertIn("type=TXT", kwargs["params"]["filter"])
 
+    def test_lookup_failure_does_not_return_empty_and_allow_duplicate(self):
+        client = MagicMock(spec=MicetroClient)
+        client.get.side_effect = [RuntimeError("compound filter rejected"), RuntimeError("fallback failed")]
+        provider = MicetroProvider(client=client)
+        with self.assertRaisesRegex(RuntimeError, "refusing to assume the record is absent"):
+            provider.find_records_by_name(
+                zone_ref="dnsZones/123",
+                fqdn="api.example.com",
+                record_type="A",
+                zone_name="example.com",
+            )
+
 
 class TestMicetroNameConversions(unittest.TestCase):
     def test_apex_relative_name_is_empty_for_writes(self):

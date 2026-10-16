@@ -57,3 +57,14 @@ jobs:
           else
             echo "Worker Job is not provisioned yet; Terraform will create it."
           fi
+
+          if gcloud run jobs describe dns-self-service-request-execution \
+            --region=${{ vars.GCP_REGION }} \
+            --project=${{ vars.GCP_PROJECT_ID }} >/dev/null 2>&1; then
+            gcloud run jobs update dns-self-service-request-execution \
+              --image=${{ env.IMAGE }}:${{ github.sha }} \
+              --region=${{ vars.GCP_REGION }} \
+              --project=${{ vars.GCP_PROJECT_ID }}
+          else
+            echo "Request execution Job is not provisioned yet; Terraform will create it."
+          fi

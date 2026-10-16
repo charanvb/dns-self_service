@@ -174,3 +174,105 @@ resource "google_cloud_scheduler_job" "inventory_sync" {
   ]
 }
 
+resource "google_cloud_run_v2_job" "request_execution_worker" {
+  name                = "dns-self-service-request-execution"
+  project             = var.project_id
+  location            = var.region
+  deletion_protection = false
+
+  template {
+    task_count  = 1
+    parallelism = 1
+
+    template {
+      service_account = var.application_service_account_email
+      timeout         = "3600s"
+      max_retries     = 1
+
+      containers {
+        image   = "${module.artifact_registry.repository_url}/ui:latest"
+        command = ["python"]
+        args    = ["-m", "shared.worker", "--mode", "queue"]
+
+        env {
+          name  = "MICETRO_API_URL"
+          value = "https://ssportal-qa.unilever.com/mmws/api/v2"
+        }
+        env {
+          name  = "WORKFLOW_BATCH_SIZE"
+          value = "20"
+        }
+        env {
+          name = "DATABASE_URL"
+          value_source {
+            secret_key_ref {
+              secret  = "db-connection-string"
+              version = "latest"
+            }
+          }
+        }
+        env {
+          name = "MICETRO_API_USERNAME"
+          value_source {
+            secret_key_ref {
+              secret  = "micetro-api-username"
+              version = "latest"
+            }
+          }
+        }
+        env {
+          name = "MICETRO_API_PASSWORD"
+          value_source {
+            secret_key_ref {
+              secret  = "micetro-api-password"
+              version = "latest"
+            }
+          }
+        }
+      }
+
+      vpc_access {
+        network_interfaces {
+          network    = var.vpc_network
+          subnetwork = var.vpc_subnetwork
+        }
+        egress = "ALL_TRAFFIC"
+      }
+    }
+  }
+
+  lifecycle {
+    ignore_changes = [template[0].template[0].containers[0].image]
+  }
+
+  depends_on = [module.secret_manager]
+}
+
+resource "google_cloud_scheduler_job" "request_execution_worker" {
+  name      = "dns-self-service-request-execution-trigger"
+  project   = var.project_id
+  region    = var.region
+  schedule  = "* * * * *"
+  time_zone = "Etc/UTC"
+  paused    = true
+
+  http_target {
+    http_method = "POST"
+    uri         = "https://run.googleapis.com/v2/projects/${var.project_id}/locations/${var.region}/jobs/${google_cloud_run_v2_job.request_execution_worker.name}:run"
+
+    oauth_token {
+      service_account_email = var.application_service_account_email
+      scope                 = "https://www.googleapis.com/auth/cloud-platform"
+    }
+  }
+
+  retry_config {
+    retry_count          = 3
+    min_backoff_duration = "5s"
+    max_backoff_duration = "120s"
+    max_doublings        = 5
+  }
+
+  depends_on = [google_project_iam_member.workflow_scheduler_job_runner]
+}
+

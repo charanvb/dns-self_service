@@ -10,6 +10,10 @@ output "inventory_sync_job_name" {
   value = google_cloud_run_v2_job.inventory_sync.name
 }
 
+output "request_execution_job_name" {
+  value = google_cloud_run_v2_job.request_execution_worker.name
+}
+
 output "secret_ids" {
   value = module.secret_manager.secret_ids
 }

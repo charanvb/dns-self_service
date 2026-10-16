@@ -41,8 +41,8 @@ shared/                Code imported by the UI app (both request-handling routes
   dns_provider/          Provider-agnostic DNS interface (ZoneDTO/RecordDTO + abstract base)
   micetro/               The ONE concrete implementation of dns_provider today
   executor/              Applies an approved request's items to Micetro, logs results
-  workflows/             Background workflow logic; inventory sync runs through
-                         shared/worker.py in a separate Cloud Run Job
+  workflows/             Inventory sync and queue worker logic; shared/worker.py selects
+                         its task mode in a separate Cloud Run Job
 
 terraform/             Infrastructure as code (GCP)
   modules/                Reusable building blocks (Cloud Run service, IAM, secrets, registry)
@@ -116,8 +116,13 @@ Key files for each step:
 - **dns_policies / policy_rules** — admin-editable rules (e.g. "reject this record type",
   "always require approval") evaluated by the policy engine.
 - **execution_logs** — one row per attempted Micetro API call (supports retries).
+- **workflow_outbox / workflow_attempts / workflow_conflict_locks** — durable per-item work,
+  attempt IDs, expiring leases, fencing tokens, and record/global conflict locks. The schema
+  and worker are deployed; request/approval routes still use inline execution until cutover.
 - **audit_logs** — append-only who/when/what/why trail for every sensitive action
   (execution, approval, admin change).
+- Committed audit rows are also emitted to Cloud Logging as structured JSON with request,
+  operation, and attempt identifiers. DNS values and secrets are not copied into these logs.
 - **dns_sync_state / dns_zone_backups** — bookkeeping for the inventory sync job and the
   (currently deferred) Azure Automation backup-before-write step.
 - **system_config** — small key/value table for admin-tunable settings (currently just the
@@ -221,12 +226,14 @@ Azure-internal instance only reachable from GCP via VPC egress.
 
 Migrations run at UI container startup (see above). Cloud Scheduler starts the inventory-sync
 Cloud Run Job directly through the Cloud Run API using IAM OAuth; it does not call the UI or
-pass through IAP. The Job runs every six hours. A one-minute schedule is reserved for a future
-durable request-processing worker, not for repeatedly syncing all zones.
+pass through IAP. The Job runs every six hours. A separate request-execution Job and one-minute
+Scheduler trigger are provisioned but paused until request and approval routes atomically
+enqueue work. DNS execution remains inline in the UI until that cutover.
 
 Infrastructure (`terraform/modules/`): Artifact Registry (image repo), Secret Manager
 (secret *containers* only — values are set by hand via `gcloud secrets versions add`, never
-committed), the Cloud Run UI service, one Cloud Run Job, and its Cloud Scheduler trigger.
+committed), the Cloud Run UI service, inventory and request-execution Jobs, and their Cloud
+Scheduler triggers.
 By current environment choice, the deployment, UI, worker and Scheduler all reuse the
 existing `ul-fs-t-902550-svc01` service account.
 

@@ -2,6 +2,7 @@ import os
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from threading import Barrier
+from unittest.mock import MagicMock, patch
 
 import pytest
 from sqlalchemy import create_engine, func, select, update
@@ -19,6 +20,8 @@ from shared.models import (
     WorkflowConflictLock,
     WorkflowOutbox,
 )
+from shared.dns_provider.base import RecordDTO
+from shared.executor.engine import _execute_one_item
 from shared.workflows.queue import (
     StaleWorkflowClaim,
     claim_next_work,
@@ -26,6 +29,7 @@ from shared.workflows.queue import (
     finish_work_attempt,
 )
 from shared.observability.audit import install_audit_log_export
+from shared.workflows.execution import _process_claim
 
 
 @pytest.fixture
@@ -201,6 +205,97 @@ def test_global_serialization_setting_blocks_independent_records(session_factory
 
     assert claim_next_work(session_factory, "worker-a") is not None
     assert claim_next_work(session_factory, "worker-b") is None
+
+
+def test_disabling_global_serialization_waits_for_existing_global_lease(session_factory):
+    _seed_request(
+        session_factory,
+        [("api.example.com", "A"), ("mail.example.com", "A")],
+        global_serialization=True,
+    )
+    assert claim_next_work(session_factory, "worker-a") is not None
+
+    with session_factory.begin() as session:
+        setting = session.get(SystemConfig, "dns_global_serialization_enabled")
+        setting.value = "false"
+
+    assert claim_next_work(session_factory, "worker-b") is None
+
+
+def test_worker_executes_claim_and_records_terminal_state(session_factory):
+    request_id, item_ids = _seed_request(session_factory, [("api.example.com", "A")])
+    claim = claim_next_work(session_factory, "worker-a")
+    provider = MagicMock()
+    provider.find_records_by_name.return_value = []
+
+    with patch("shared.workflows.execution.MicetroProvider", return_value=provider):
+        _process_claim(claim, session_factory)
+
+    provider.create_record.assert_called_once()
+    with session_factory() as session:
+        request = session.get(DnsRequest, request_id)
+        item = session.get(DnsRequestItem, item_ids[0])
+        outbox = session.scalar(select(WorkflowOutbox).where(WorkflowOutbox.request_item_id == item.id))
+        attempts = session.scalars(
+            select(WorkflowAttempt).where(WorkflowAttempt.outbox_id == outbox.id)
+        ).all()
+        assert request.status == "COMPLETED"
+        assert item.status == "SUCCEEDED"
+        assert outbox.status == "COMPLETED"
+        assert len(attempts) == 1 and attempts[0].status == "SUCCEEDED"
+
+
+def test_provider_success_then_worker_crash_does_not_repeat_create(session_factory):
+    _seed_request(session_factory, [("api.example.com", "A")])
+    first_claim = claim_next_work(session_factory, "worker-a")
+    assert first_claim is not None
+    provider = MagicMock()
+    provider.find_records_by_name.return_value = []
+    with session_factory() as session:
+        item = session.get(DnsRequestItem, first_claim.operation_id)
+        request = session.get(DnsRequest, first_claim.request_id)
+        zone = session.get(DnsZone, request.zone_id)
+        _execute_one_item(provider, zone, item)
+
+    provider.find_records_by_name.return_value = [
+        RecordDTO(
+            ref="dnsRecords/created-after-crash",
+            zone_ref="dnsZones/1",
+            name="api.example.com",
+            record_type="A",
+            ttl="300",
+            data="192.0.2.1",
+        )
+    ]
+    expired_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+    with session_factory.begin() as session:
+        session.execute(
+            update(WorkflowOutbox)
+            .where(WorkflowOutbox.id == first_claim.outbox_id)
+            .values(lease_expires_at=expired_at)
+        )
+        session.execute(
+            update(WorkflowAttempt)
+            .where(WorkflowAttempt.attempt_id == first_claim.attempt_id)
+            .values(lease_expires_at=expired_at)
+        )
+        session.execute(
+            update(WorkflowConflictLock)
+            .where(WorkflowConflictLock.attempt_id == first_claim.attempt_id)
+            .values(lease_expires_at=expired_at)
+        )
+
+    second_claim = claim_next_work(session_factory, "worker-b")
+    assert second_claim is not None
+    with patch("shared.workflows.execution.MicetroProvider", return_value=provider):
+        _process_claim(second_claim, session_factory)
+
+    assert provider.create_record.call_count == 1
+    with session_factory() as session:
+        outbox = session.get(WorkflowOutbox, second_claim.outbox_id)
+        item = session.get(DnsRequestItem, second_claim.operation_id)
+        assert outbox.status == "NEEDS_RECONCILIATION"
+        assert item.status == "NEEDS_RECONCILIATION"
 
 
 def test_audit_log_is_exported_only_after_commit(session_factory, caplog):

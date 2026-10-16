@@ -125,8 +125,8 @@ class MicetroProvider(DNSProvider):
                 )
                 raw_records = body.get("dnsRecords") or body.get("result", {}).get("dnsRecords", []) if isinstance(body, dict) else []
             except Exception as exc2:
-                logger.warning("Simple filter fallback also failed (%s); returning empty", exc2)
-                raw_records = []
+                logger.error("Simple filter fallback also failed (%s); refusing lookup", exc2)
+                raise RuntimeError("Micetro record lookup failed; refusing to assume the record is absent") from exc2
 
         records = [
             RecordDTO(
