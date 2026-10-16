@@ -11,7 +11,10 @@ Runtime config is injected via environment variables; secret values are mounted/
 | `micetro-api-username` | Micetro QA API user |
 | `micetro-api-password` | Micetro QA API password |
 | `app-auth-signing-key` | Signing key for local/test auth session tokens (pre-CIH) |
-| `internal-workflow-token` | Shared secret Cloud Scheduler sends as `X-Internal-Token` when calling `/internal/workflows/*` endpoints — must also be set as the `INTERNAL_WORKFLOW_TOKEN` GitHub Actions secret used by `terraform.yml` |
+
+The inventory-sync Job reads the database and Micetro secrets using its dedicated runtime
+service account. Cloud Scheduler starts the Job through the Cloud Run API using IAM OAuth; it
+does not need an IAP OAuth client or a shared HTTP token.
 
 > [!NOTE]
 > Azure Logic App notification webhook (`logic-app-webhook-url`) and Azure Automation zone backup (`azure-automation-backup-webhook-url`, `azure-automation-backup-callback-secret`, `APP_CALLBACK_BASE_URL`) have been deferred and removed from active deployment pending architectural review.

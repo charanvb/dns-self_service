@@ -4,20 +4,21 @@ Enterprise DNS self-service portal (Micetro-backed today, provider-abstracted fo
 
 ## Repository layout
 
-- `ui/` — Cloud Run web application, the only deployable: one Docker image, one Cloud Run
-  service, including all background workflows (triggered via `/internal/workflows/*`)
+- `ui/` — IAP-protected Cloud Run web application. Its Docker image is also used by a
+  separate Cloud Run Job for background work, with a different container command.
 - `shared/` — domain code used by the UI app (database, auth, models, policy engine, DNS
-  provider abstraction, executor, background workflow logic)
+  provider abstraction, executor, and background workflow logic
 - `terraform/` — infrastructure as code (`modules/` + per-environment `environments/dev|test|prod`)
 - `tests/` — unit/integration/security tests
 - `docs/` — architecture and operational docs
 
 ## Status
 
-Core platform is implemented and deployed via CI/CD: auth/RBAC, zone/record search, request
-workflow with policy-driven approvals, Micetro execution, inventory sync, and audit logging —
-all packed into a single Docker image deployed as one Cloud Run service. Background workflows
-run as Cloud Scheduler-triggered internal endpoints on that same service (no Cloud Run Jobs).
+Core platform includes auth/RBAC, zone/record search, request workflow with policy-driven
+approvals, Micetro execution, inventory sync, and audit logging. The UI remains a Cloud Run
+service. Inventory sync is moving to a separate Cloud Run Job, started by Cloud Scheduler via
+the Cloud Run API and IAM; it does not call the IAP-protected UI. DNS request execution is
+still synchronous in the UI and will move to a durable worker in a later phase.
 See [docs/DESIGN_AND_DEMO.md](docs/DESIGN_AND_DEMO.md) for what's live vs. still deferred.
 
 ## Documentation

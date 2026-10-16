@@ -46,9 +46,7 @@ jobs:
         run: |
           terraform plan \
             -var="project_id=${{ vars.GCP_PROJECT_ID }}" \
-            -var="region=${{ vars.GCP_REGION }}" \
-            -var="internal_workflow_token=${{ secrets.INTERNAL_WORKFLOW_TOKEN }}" \
-            -var="iap_oauth_client_id=${{ vars.IAP_OAUTH_CLIENT_ID }}"
+            -var="region=${{ vars.GCP_REGION }}"
 
   apply:
     name: terraform apply
@@ -81,6 +79,4 @@ jobs:
         run: |
           terraform apply -auto-approve \
             -var="project_id=${{ vars.GCP_PROJECT_ID }}" \
-            -var="region=${{ vars.GCP_REGION }}" \
-            -var="internal_workflow_token=${{ secrets.INTERNAL_WORKFLOW_TOKEN }}" \
-            -var="iap_oauth_client_id=${{ vars.IAP_OAUTH_CLIENT_ID }}"
+            -var="region=${{ vars.GCP_REGION }}"

@@ -1,7 +1,6 @@
-# The one and only application image: FastAPI UI + all background workflows
-# (triggered via internal endpoints, see ui/app/routes/internal.py) + DB
-# migrations. Built/pushed by .github/workflows/ui.yml on every push to
-# ui/** or shared/**. Runs as a single Cloud Run service — no Cloud Run Jobs.
+# One application image serves the IAP-protected UI and runs as a Cloud Run Job
+# with an overridden command for background work. The UI applies DB migrations
+# at startup. Built/pushed by .github/workflows/ui.yml.
 FROM python:3.12-slim
 
 WORKDIR /app

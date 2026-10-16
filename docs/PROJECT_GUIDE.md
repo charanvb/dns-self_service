@@ -22,14 +22,11 @@ and guardrails in front of it.
 ## 2. Repository layout
 
 ```
-ui/                    FastAPI web app — the ONLY deployable (single Docker image, one Cloud
-                       Run service; everything, including background workflows, runs here)
+ui/                    FastAPI web app — IAP-protected Cloud Run service
   app/
     main.py             App entry point — wires up all routers + static files
     middleware.py        Request body size cap
-    routes/              One file per API area (auth, zones, requests, approvals, admin,
-                         pages, internal — internal.py holds Cloud Scheduler-triggered
-                         background workflow endpoints)
+    routes/              One file per API area (auth, zones, requests, approvals, admin, pages)
     schemas/              Pydantic request/response models (one file per route area)
     templates/            Server-rendered Jinja2 HTML pages
     static/css, static/js  Styling + any client-side JS
@@ -44,10 +41,8 @@ shared/                Code imported by the UI app (both request-handling routes
   dns_provider/          Provider-agnostic DNS interface (ZoneDTO/RecordDTO + abstract base)
   micetro/               The ONE concrete implementation of dns_provider today
   executor/              Applies an approved request's items to Micetro, logs results
-  workflows/             Background workflow logic (inventory sync today; approval-check,
-                         notify, executor-run, monitor, backup land here one at a time),
-                         each exposed via one endpoint in ui/app/routes/internal.py and
-                         triggered on a schedule by Cloud Scheduler — no standalone jobs
+  workflows/             Background workflow logic; inventory sync runs through
+                         shared/worker.py in a separate Cloud Run Job
 
 terraform/             Infrastructure as code (GCP)
   modules/                Reusable building blocks (Cloud Run service, IAM, secrets, registry)
@@ -58,10 +53,10 @@ tests/unit/            Unit tests (pytest) — run automatically on every push/P
 docs/                  This guide + environment variable reference
 ```
 
-**Golden rule:** there is one image and one Cloud Run service. Domain/workflow logic that
-isn't web-specific goes in `shared/`; FastAPI routes, templates and schemas go in `ui/`.
-Never create a second Dockerfile or Cloud Run Job — new background work becomes a new
-module under `shared/workflows/` plus one route in `ui/app/routes/internal.py`.
+**Golden rule:** the UI and worker are separate Cloud Run runtime components but share one
+Docker image. Domain/workflow logic goes in `shared/`; FastAPI routes, templates and schemas
+go in `ui/`. Background work must not call the UI service. The inventory-sync Job is the
+first independent worker; DNS request execution has not moved yet.
 
 ---
 
@@ -177,12 +172,11 @@ Follow the pattern in `shared/policy/rate_limit.py` + `ui/app/routes/admin.py`
    manual `alembic upgrade` step and no separate migration job/image.
 
 ### Add a new background workflow (e.g. approval-check, notify, monitor)
-1. Add the logic as a new module in `shared/workflows/` (see `inventory_sync.py` for the pattern).
-2. Add one `POST /internal/workflows/<name>` route in `ui/app/routes/internal.py` calling it —
-   reuses the existing shared-secret auth check.
-3. Add a `google_cloud_scheduler_job` resource in `terraform/environments/dev/main.tf` pointing
-   at the new endpoint with whatever cron schedule it needs.
-4. No new Dockerfile, image, or Cloud Run Job — it ships as part of the next UI deploy.
+1. Add the logic in `shared/workflows/` and expose a worker task in `shared/worker.py`.
+2. Persist work in PostgreSQL; do not rely on an in-memory task or a browser request.
+3. Add or update the standalone Cloud Run Job and its Scheduler trigger in Terraform.
+4. Add recovery, idempotency and concurrency tests before routing production work to it.
+5. The UI and worker can continue sharing the same image; the Job overrides the image command.
 
 ### Change the UI look/behavior
 - Shared layout: `ui/app/templates/base.html` + `ui/app/static/css/styles.css`.
@@ -220,19 +214,20 @@ Azure-internal instance only reachable from GCP via VPC egress.
 
 | Workflow | Triggers on changes to | What it does |
 |---|---|---|
-| `ui.yml` | `ui/**`, `shared/**` | Build the single image → push to Artifact Registry → deploy to Cloud Run (service) |
+| `ui.yml` | `ui/**`, `shared/**` | Build shared image → push to Artifact Registry → deploy UI service and refresh worker Job image |
 | `terraform.yml` | `terraform/**` | `plan` on PRs, `apply` on push to `main` |
 | `tests.yml` | any push/PR | Runs `pytest tests/unit` |
 | `terraform-import-existing-secrets.yml` | manual only | One-off: bring hand-created secrets under Terraform management |
 
-Migrations and the inventory sync no longer have their own pipelines: migrations run at
-container startup (see above), and inventory sync is a Cloud Scheduler job calling
-`POST /internal/workflows/inventory-sync` on the deployed UI service.
+Migrations run at UI container startup (see above). Cloud Scheduler starts the inventory-sync
+Cloud Run Job directly through the Cloud Run API using IAM OAuth; it does not call the UI or
+pass through IAP. The Job runs every six hours. A one-minute schedule is reserved for a future
+durable request-processing worker, not for repeatedly syncing all zones.
 
 Infrastructure (`terraform/modules/`): Artifact Registry (image repo), Secret Manager
 (secret *containers* only — values are set by hand via `gcloud secrets versions add`, never
-committed), IAM (one shared runtime service account), the single Cloud Run service (UI), and
-a Cloud Scheduler job per background workflow.
+committed), the Cloud Run UI service, dedicated worker and Scheduler service accounts, one
+Cloud Run Job, and its Cloud Scheduler trigger.
 
 ---
 

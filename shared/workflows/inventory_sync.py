@@ -1,8 +1,8 @@
 # Zone inventory sync: pulls all zones from Micetro and upserts them into Postgres
 # (dns_zones) so the UI's zone search can stay DB-backed. Individual DNS records are
 # never cached here — those are always read live from Micetro (see shared/micetro/provider.py).
-# Triggered via POST /internal/workflows/inventory-sync (ui/app/routes/internal.py),
-# scheduled externally by Cloud Scheduler — no standalone job/container.
+# Executed by shared/worker.py in a standalone Cloud Run Job, started by
+# Cloud Scheduler through the Cloud Run API (not through the IAP-protected UI).
 import logging
 import os
 from datetime import datetime, timezone

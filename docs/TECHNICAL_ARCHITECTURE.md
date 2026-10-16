@@ -15,28 +15,39 @@ Primary goals:
 
 ```mermaid
 flowchart TB
-    User[Portal User] --> UI[FastAPI service on Cloud Run\n(single image: web + background workflows)]
-    Scheduler[Cloud Scheduler] -->|POST /internal/workflows/*| UI
+  User[Portal User] -->|IAP| UI[FastAPI UI service on Cloud Run]
+  Scheduler[Cloud Scheduler] -->|OAuth via IAM, every 6 hours| RunAPI[Cloud Run Jobs API]
+  RunAPI --> Worker[Inventory-sync Cloud Run Job\n(same image, worker command)]
 
     UI --> DB[(Azure PostgreSQL)]
     UI --> MIC[(Micetro REST API)]
+  Worker --> DB
+  Worker --> MIC
 
     GH[GitHub Actions CI/CD] --> AR[Artifact Registry]
-    GH --> UI
+  GH --> UI
+  GH --> Worker
 
     UI --> SM[Google Secret Manager]
+  Worker --> SM
 ```
 
 ## 3. Runtime Components
 
-- UI + background workflows (one service, one image):
+- UI service:
   - Path: ui/app
   - Framework: FastAPI + Jinja2 templates
-  - Role: serves web pages and JSON APIs for requests, approvals, admin operations, AND
-    exposes `/internal/workflows/*` endpoints that Cloud Scheduler calls on a schedule
-    (inventory sync today; approval-check/notify/execute/monitor/backup land here over time)
+  - Role: serves web pages and APIs for requests, approvals and admin operations
   - Migrations: `alembic upgrade head` runs as a startup step before the web server starts
-    (no separate migrate image/job)
+    (no separate migration image/job)
+
+- Inventory-sync worker:
+  - Path: `shared/workflows/inventory_sync.py`, invoked by `shared/worker.py`
+  - Runtime: standalone Cloud Run Job, using the same image with `python -m shared.worker`
+  - Trigger: Cloud Scheduler calls the Cloud Run Jobs API with an IAM OAuth token; IAP is
+    not on this machine-to-machine path
+  - Schedule: every six hours; it upserts zone inventory into PostgreSQL
+  - Boundary: DNS request execution is still synchronous in the UI and is not yet a worker
 
 - Shared domain layer:
   - Path: shared
@@ -46,7 +57,7 @@ flowchart TB
 - Infrastructure as code:
   - Path: terraform
   - Tooling: Terraform (Google provider)
-  - Role: the single Cloud Run service, Cloud Scheduler jobs, IAM, Secret Manager, Artifact Registry
+  - Role: Cloud Run UI service and Job, Scheduler, IAM, Secret Manager, Artifact Registry
 
 ## 4. Technical Stack
 
@@ -70,10 +81,10 @@ Security and auth:
 - httpOnly cookie-based sessions
 
 Platform and delivery:
-- Google Cloud Run (service + jobs)
+- Google Cloud Run service for the IAP UI and one Cloud Run Job for inventory sync
 - Google Secret Manager
 - Artifact Registry
-- Terraform >= 1.5.0, hashicorp/google ~> 5.0
+- Terraform >= 1.5.0, hashicorp/google >= 6.31.0 and < 7.0.0
 - GitHub Actions CI/CD pipelines
 
 ## 5. Database Architecture
@@ -204,11 +215,12 @@ Rationale:
 
 Delivery model:
 - Changes are built and deployed via GitHub Actions.
-- One pipeline builds the single image and deploys the one Cloud Run service.
-- DB migrations run automatically as a container startup step (`alembic upgrade head`),
-  no separate job/image.
-- Inventory sync runs as a Cloud Scheduler job calling an internal endpoint on the same
-  service; future background workflows follow the same pattern.
+- The UI and inventory-sync Job share one Docker image but have separate runtime identities
+  and execution boundaries.
+- UI DB migrations run at UI container startup (`alembic upgrade head`).
+- Cloud Scheduler starts the inventory-sync Job through the Cloud Run Jobs API using IAM OAuth;
+  it does not call the IAP-protected UI.
+- DNS request execution remains synchronous in the UI pending the durable worker cutover.
 - Terraform pipeline governs infrastructure drift and updates.
 
 Runtime config and secrets:

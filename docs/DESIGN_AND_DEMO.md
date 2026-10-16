@@ -115,9 +115,11 @@ per-item status.
 ```mermaid
 flowchart TB
     subgraph GCP["Google Cloud Platform"]
-        UI["Cloud Run service\n(single image: FastAPI web app +\nbackground workflow endpoints)"]
-        Scheduler["Cloud Scheduler\n(one job per background workflow)"]
-        SM["Secret Manager\n(DB creds, Micetro creds, JWT key, workflow token)"]
+    UI["IAP-protected Cloud Run UI service"]
+    Scheduler["Cloud Scheduler\n(every 6 hours)"]
+    RunAPI["Cloud Run Jobs API"]
+    Worker["Inventory-sync Cloud Run Job\n(same image, worker command)"]
+    SM["Secret Manager\n(DB creds, Micetro creds, JWT key)"]
         AR["Artifact Registry\n(one Docker image)"]
     end
     subgraph Azure["Azure (existing infra)"]
@@ -128,17 +130,23 @@ flowchart TB
     end
 
     User[Browser] -->|HTTPS| UI
-    Scheduler -->|POST /internal/workflows/*| UI
+    Scheduler -->|OAuth via IAM| RunAPI
+    RunAPI --> Worker
     UI -->|VPC egress| PG
     UI -->|HTTPS, live reads + writes| MIC
+    Worker -->|VPC egress| PG
+    Worker -->|HTTPS| MIC
     UI -.pulls secrets.-> SM
+    Worker -.pulls secrets.-> SM
     GH[GitHub Actions] -->|build & push| AR
     GH -->|deploy| UI
+    GH -->|refresh Job image| Worker
 ```
 
-- **UI** — a single Python/FastAPI service (server-rendered Jinja2 pages + JSON API),
-  deployed as one Cloud Run service. No separate frontend build/framework — keeps the
-  deployment simple and auditable.
+- **UI** — Python/FastAPI service (server-rendered Jinja2 pages + JSON API), protected by IAP.
+- **Inventory sync** — separate Cloud Run Job using the same image with a worker command;
+  Scheduler calls the Cloud Run API via IAM, bypassing the UI and IAP. This is the first
+  independent workflow; DNS request execution remains synchronous in the UI for now.
 - **Database** — PostgreSQL, hosted on Azure (existing infrastructure), reached from GCP via
   private VPC egress. Stores workflow state, users/roles, policy config, and the audit log —
   **not** DNS record data itself.
