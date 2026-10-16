@@ -23,6 +23,16 @@
   </div>
 
   <div class="panel" style="margin-bottom:24px;">
+    <h2>DNS execution concurrency</h2>
+    <label style="display:flex; gap:8px; align-items:center;">
+      <input id="global-serialization-input" type="checkbox" />
+      Allow only one DNS operation to execute globally
+    </label>
+    <p>Applies when queued DNS execution is enabled. When off, different record sets can run concurrently; the worker still serializes changes to the same record.</p>
+    <button id="workflow-settings-save" class="btn btn-primary">Save</button>
+  </div>
+
+  <div class="panel" style="margin-bottom:24px;">
     <h2>Create a new policy</h2>
     <div style="display:flex; gap:12px; align-items:flex-start; flex-wrap:wrap;">
       <input id="new-policy-name" type="text" placeholder="Policy name" style="min-width:220px; padding:8px;" />
@@ -75,6 +85,27 @@ document.getElementById("rate-limit-save").addEventListener("click", async () =>
     return;
   }
   toast("Rate limit updated.", "success");
+});
+
+async function loadWorkflowSettings() {
+  const res = await fetch("/api/admin/workflow-settings");
+  if (!res.ok) return;
+  const data = await res.json();
+  document.getElementById("global-serialization-input").checked = data.global_serialization_enabled;
+}
+
+document.getElementById("workflow-settings-save").addEventListener("click", async () => {
+  const global_serialization_enabled = document.getElementById("global-serialization-input").checked;
+  const res = await fetch("/api/admin/workflow-settings", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ global_serialization_enabled }),
+  });
+  if (!res.ok) {
+    toast("Could not update workflow settings.", "error");
+    return;
+  }
+  toast("Workflow settings updated.", "success");
 });
 
 // ---- Policies ----
@@ -235,6 +266,7 @@ document.getElementById("logout-btn").addEventListener("click", async () => {
 });
 
 loadRateLimit();
+loadWorkflowSettings();
 loadPolicies();
 </script>
 {% endblock %}

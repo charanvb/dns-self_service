@@ -8,6 +8,7 @@ from sqlalchemy import create_engine, func, select, update
 from sqlalchemy.orm import sessionmaker
 
 from shared.database.base import Base
+from shared.models.execution import AuditLog
 from shared.models import (
     DnsRequest,
     DnsRequestItem,
@@ -24,6 +25,7 @@ from shared.workflows.queue import (
     enqueue_request_items,
     finish_work_attempt,
 )
+from shared.observability.audit import install_audit_log_export
 
 
 @pytest.fixture
@@ -199,3 +201,44 @@ def test_global_serialization_setting_blocks_independent_records(session_factory
 
     assert claim_next_work(session_factory, "worker-a") is not None
     assert claim_next_work(session_factory, "worker-b") is None
+
+
+def test_audit_log_is_exported_only_after_commit(session_factory, caplog):
+    install_audit_log_export()
+
+    with caplog.at_level("INFO", logger="audit"):
+        with session_factory.begin() as session:
+            session.add(
+                AuditLog(
+                    action="TEST_WORKFLOW_ACTION",
+                    entity_type="workflow_test",
+                    entity_id="7",
+                    user_id=None,
+                    request_id=None,
+                )
+            )
+
+    emitted = [record for record in caplog.records if record.name == "audit"]
+    assert len(emitted) == 1
+    assert emitted[0].action == "TEST_WORKFLOW_ACTION"
+    assert emitted[0].entity_type == "workflow_test"
+
+    class AbortTransaction(Exception):
+        pass
+
+    caplog.clear()
+    with caplog.at_level("INFO", logger="audit"):
+        with pytest.raises(AbortTransaction):
+            with session_factory.begin() as session:
+                session.add(
+                    AuditLog(
+                        action="ROLLED_BACK_ACTION",
+                        entity_type="workflow_test",
+                        entity_id="8",
+                        user_id=None,
+                        request_id=None,
+                    )
+                )
+                raise AbortTransaction
+
+    assert not [record for record in caplog.records if record.name == "audit"]

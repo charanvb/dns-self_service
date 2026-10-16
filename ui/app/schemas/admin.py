@@ -82,6 +82,14 @@ class RateLimitUpdateIn(BaseModel):
     value: int = Field(ge=1, le=100)
 
 
+class WorkflowSettingsOut(BaseModel):
+    global_serialization_enabled: bool
+
+
+class WorkflowSettingsUpdateIn(BaseModel):
+    global_serialization_enabled: bool
+
+
 class AuditLogOut(BaseModel):
     id: int
     created_at: datetime

@@ -29,6 +29,8 @@ from ui.app.schemas.admin import (
     PolicyUpdateIn,
     RateLimitOut,
     RateLimitUpdateIn,
+    WorkflowSettingsOut,
+    WorkflowSettingsUpdateIn,
     ZoneAdminAssignmentIn,
     ZoneAdminAssignmentOut,
     ZoneAdminUserOut,
@@ -463,6 +465,62 @@ def set_rate_limit_setting(
     db.commit()
     logger.info("rate limit set to %s by cloudops_admin=%s", body.value, user.user_id)
     return RateLimitOut(value=body.value)
+
+
+# ---- Workflow concurrency config ----
+
+GLOBAL_SERIALIZATION_CONFIG_KEY = "dns_global_serialization_enabled"
+
+
+@router.get("/workflow-settings", response_model=WorkflowSettingsOut)
+def get_workflow_settings(
+    db: Session = Depends(get_session),
+    _user: CurrentUser = Depends(require_roles("CLOUDOPS_ADMIN")),
+):
+    row = db.get(SystemConfig, GLOBAL_SERIALIZATION_CONFIG_KEY)
+    return WorkflowSettingsOut(global_serialization_enabled=row is not None and row.value.lower() == "true")
+
+
+@router.put("/workflow-settings", response_model=WorkflowSettingsOut)
+def set_workflow_settings(
+    body: WorkflowSettingsUpdateIn,
+    db: Session = Depends(get_session),
+    user: CurrentUser = Depends(require_roles("CLOUDOPS_ADMIN")),
+):
+    row = db.get(SystemConfig, GLOBAL_SERIALIZATION_CONFIG_KEY)
+    old_value = row is not None and row.value.lower() == "true"
+    if row is None:
+        row = SystemConfig(
+            key=GLOBAL_SERIALIZATION_CONFIG_KEY,
+            value=str(body.global_serialization_enabled).lower(),
+            description=(
+                "When true, only one DNS operation may execute globally. When false, "
+                "operations on different DNS record sets may execute concurrently."
+            ),
+        )
+        db.add(row)
+    else:
+        row.value = str(body.global_serialization_enabled).lower()
+    db.add(
+        AuditLog(
+            user_id=user.user_id,
+            action="UPDATE_WORKFLOW_SETTINGS",
+            entity_type="system_config",
+            entity_id=GLOBAL_SERIALIZATION_CONFIG_KEY,
+            old_value={"global_serialization_enabled": old_value},
+            new_value={"global_serialization_enabled": body.global_serialization_enabled},
+        )
+    )
+    db.commit()
+    logger.info(
+        "workflow concurrency setting updated",
+        extra={
+            "actor_id": user.user_id,
+            "action": "workflow.global_serialization.updated",
+            "state": "ENABLED" if body.global_serialization_enabled else "DISABLED",
+        },
+    )
+    return WorkflowSettingsOut(global_serialization_enabled=body.global_serialization_enabled)
 
 
 # ---- Audit logs ----
