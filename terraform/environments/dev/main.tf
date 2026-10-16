@@ -9,48 +9,14 @@ module "artifact_registry" {
   description   = "DNS Self-Service Automation Platform container images"
 }
 
-resource "google_service_account" "workflow_worker" {
-  project      = var.project_id
-  account_id   = "dns-workflow-worker"
-  display_name = "DNS Self-Service workflow worker"
-}
-
-resource "google_service_account" "ui_runtime" {
-  project      = var.project_id
-  account_id   = "dns-ui-runtime"
-  display_name = "DNS Self-Service UI runtime"
-}
-
-resource "google_service_account" "workflow_scheduler" {
-  project      = var.project_id
-  account_id   = "dns-workflow-scheduler"
-  display_name = "DNS Self-Service workflow scheduler"
-}
-
 module "secret_manager" {
   source = "../../modules/secret_manager"
 
   project_id = var.project_id
   secret_ids = var.secret_ids
   accessor_members = [
-    "serviceAccount:${google_service_account.ui_runtime.email}",
+    "serviceAccount:${var.application_service_account_email}",
   ]
-}
-
-locals {
-  runtime_service_accounts = {
-    ui        = google_service_account.ui_runtime.name
-    worker    = google_service_account.workflow_worker.name
-    scheduler = google_service_account.workflow_scheduler.name
-  }
-}
-
-resource "google_service_account_iam_member" "deployer_act_as_runtime" {
-  for_each = local.runtime_service_accounts
-
-  service_account_id = each.value
-  role               = "roles/iam.serviceAccountUser"
-  member             = "serviceAccount:${var.deployment_service_account_email}"
 }
 
 module "ui_service" {
@@ -60,7 +26,7 @@ module "ui_service" {
   location              = var.region
   service_name          = "dns-self-service-ui"
   image                 = "us-docker.pkg.dev/cloudrun/container/hello:latest" # placeholder, replaced by CI
-  service_account_email = google_service_account.ui_runtime.email
+  service_account_email = var.application_service_account_email
   allow_unauthenticated = true
   vpc_network           = var.vpc_network
   vpc_subnetwork        = var.vpc_subnetwork
@@ -76,7 +42,7 @@ module "ui_service" {
     # Azure Automation backup and Logic App webhook secrets are deferred for later review.
   ]
 
-  depends_on = [module.secret_manager, google_service_account_iam_member.deployer_act_as_runtime]
+  depends_on = [module.secret_manager]
 }
 
 # Lets every Unilever Google Workspace user sign in through IAP to reach the
@@ -94,24 +60,13 @@ resource "google_iap_web_cloud_run_service_iam_member" "org_access" {
 resource "google_project_iam_member" "workflow_worker_log_writer" {
   project = var.project_id
   role    = "roles/logging.logWriter"
-  member  = "serviceAccount:${google_service_account.workflow_worker.email}"
-}
-
-resource "google_secret_manager_secret_iam_member" "workflow_worker_access" {
-  for_each = toset(["db-connection-string", "micetro-api-username", "micetro-api-password"])
-
-  project   = var.project_id
-  secret_id = each.value
-  role      = "roles/secretmanager.secretAccessor"
-  member    = "serviceAccount:${google_service_account.workflow_worker.email}"
-
-  depends_on = [module.secret_manager]
+  member  = "serviceAccount:${var.application_service_account_email}"
 }
 
 resource "google_project_iam_member" "workflow_scheduler_job_runner" {
   project = var.project_id
   role    = "roles/run.developer"
-  member  = "serviceAccount:${google_service_account.workflow_scheduler.email}"
+  member  = "serviceAccount:${var.application_service_account_email}"
 }
 
 resource "google_cloud_run_v2_job" "inventory_sync" {
@@ -125,7 +80,7 @@ resource "google_cloud_run_v2_job" "inventory_sync" {
     parallelism = 1
 
     template {
-      service_account = google_service_account.workflow_worker.email
+      service_account = var.application_service_account_email
       timeout         = "3600s"
       max_retries     = 1
 
@@ -187,8 +142,6 @@ resource "google_cloud_run_v2_job" "inventory_sync" {
 
   depends_on = [
     module.secret_manager,
-    google_secret_manager_secret_iam_member.workflow_worker_access,
-    google_service_account_iam_member.deployer_act_as_runtime,
   ]
 }
 
@@ -204,7 +157,7 @@ resource "google_cloud_scheduler_job" "inventory_sync" {
     uri         = "https://run.googleapis.com/v2/projects/${var.project_id}/locations/${var.region}/jobs/${google_cloud_run_v2_job.inventory_sync.name}:run"
 
     oauth_token {
-      service_account_email = google_service_account.workflow_scheduler.email
+      service_account_email = var.application_service_account_email
       scope                 = "https://www.googleapis.com/auth/cloud-platform"
     }
   }
@@ -218,7 +171,6 @@ resource "google_cloud_scheduler_job" "inventory_sync" {
 
   depends_on = [
     google_project_iam_member.workflow_scheduler_job_runner,
-    google_service_account_iam_member.deployer_act_as_runtime,
   ]
 }
 

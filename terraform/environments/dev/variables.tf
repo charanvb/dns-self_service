@@ -14,9 +14,10 @@ variable "environment" {
   default = "dev"
 }
 
-variable "deployment_service_account_email" {
-  type    = string
-  default = "ul-fs-t-902550-svc01@ul-fs-t-902550-prj.iam.gserviceaccount.com"
+variable "application_service_account_email" {
+  type        = string
+  description = "Existing service account reused by deployment, UI, worker Job, and Cloud Scheduler"
+  default     = "ul-fs-t-902550-svc01@ul-fs-t-902550-prj.iam.gserviceaccount.com"
 }
 
 # Secrets whose containers already exist (created manually via Console) and

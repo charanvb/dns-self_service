@@ -215,8 +215,9 @@ Rationale:
 
 Delivery model:
 - Changes are built and deployed via GitHub Actions.
-- The UI and inventory-sync Job share one Docker image but have separate runtime identities
-  and execution boundaries.
+- The UI and inventory-sync Job share one Docker image and execution code. This environment
+  reuses the existing `ul-fs-t-902550-svc01` service account for deployment, UI, worker and
+  Scheduler; separate least-privilege identities remain a possible later hardening step.
 - UI DB migrations run at UI container startup (`alembic upgrade head`).
 - Cloud Scheduler starts the inventory-sync Job through the Cloud Run Jobs API using IAM OAuth;
   it does not call the IAP-protected UI.

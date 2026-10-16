@@ -226,8 +226,9 @@ durable request-processing worker, not for repeatedly syncing all zones.
 
 Infrastructure (`terraform/modules/`): Artifact Registry (image repo), Secret Manager
 (secret *containers* only — values are set by hand via `gcloud secrets versions add`, never
-committed), the Cloud Run UI service, dedicated worker and Scheduler service accounts, one
-Cloud Run Job, and its Cloud Scheduler trigger.
+committed), the Cloud Run UI service, one Cloud Run Job, and its Cloud Scheduler trigger.
+By current environment choice, the deployment, UI, worker and Scheduler all reuse the
+existing `ul-fs-t-902550-svc01` service account.
 
 ---
 
