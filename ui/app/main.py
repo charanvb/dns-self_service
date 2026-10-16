@@ -1,9 +1,9 @@
 # FastAPI app entry point — wires together all route modules (auth/pages/zones/
 # requests/approvals/admin) plus static files. Run via `uvicorn ui.app.main:app`.
-import logging
-
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
+
+from shared.observability import configure_cloud_logging
 
 from ui.app.middleware import MaxBodySizeMiddleware
 from ui.app.routes.admin import router as admin_router
@@ -13,7 +13,7 @@ from ui.app.routes.pages import router as pages_router
 from ui.app.routes.requests import router as requests_router
 from ui.app.routes.zones import router as zones_router
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s [%(name)s] %(message)s")
+configure_cloud_logging()
 
 app = FastAPI(title="DNS Self-Service Automation Platform")
 

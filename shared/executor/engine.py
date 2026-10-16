@@ -44,6 +44,10 @@ def trigger_execution(db: Session, request_id: int) -> None:
 def _execute_items(db: Session, request: DnsRequest, zone: DnsZone) -> None:
     request.status = "PROCESSING"
     db.commit()
+    logger.info(
+        "DNS request execution started",
+        extra={"request_id": request.id, "action": "dns_request.execution_started", "state": "PROCESSING"},
+    )
 
     provider = MicetroProvider()
     pending_items = [item for item in request.items if item.status == "PENDING"]
@@ -51,6 +55,15 @@ def _execute_items(db: Session, request: DnsRequest, zone: DnsZone) -> None:
     any_succeeded = False
 
     for item in pending_items:
+        logger.info(
+            "DNS operation execution started",
+            extra={
+                "request_id": request.id,
+                "operation_id": item.id,
+                "action": f"dns_operation.{item.action.lower()}.started",
+                "state": "PROCESSING",
+            },
+        )
         try:
             _execute_one_item(provider, zone, item)
             item.status = "SUCCEEDED"
@@ -72,6 +85,17 @@ def _execute_items(db: Session, request: DnsRequest, zone: DnsZone) -> None:
                 extra={"status": item.status, "fqdn": item.fqdn, "record_type": item.record_type},
             )
         )
+        logger.info(
+            "DNS operation execution finished",
+            extra={
+                "request_id": request.id,
+                "operation_id": item.id,
+                "action": f"dns_operation.{item.action.lower()}.finished",
+                "state": item.status,
+                "outcome": "SUCCESS" if item.status == "SUCCEEDED" else "FAILURE",
+                "provider": "micetro",
+            },
+        )
         db.commit()
 
     if any_failed and any_succeeded:
@@ -81,6 +105,15 @@ def _execute_items(db: Session, request: DnsRequest, zone: DnsZone) -> None:
     else:
         request.status = "COMPLETED"
     db.commit()
+    logger.info(
+        "DNS request execution finished",
+        extra={
+            "request_id": request.id,
+            "action": "dns_request.execution_finished",
+            "state": request.status,
+            "outcome": "FAILURE" if any_failed else "SUCCESS",
+        },
+    )
 
 
 def _execute_one_item(provider: MicetroProvider, zone: DnsZone, item: DnsRequestItem) -> None:

@@ -238,6 +238,16 @@ def create_request(
     for row in item_rows:
         db.refresh(row)
 
+    logger.info(
+        "DNS request accepted",
+        extra={
+            "request_id": request_row.id,
+            "actor_id": user.user_id,
+            "action": "dns_request.accepted",
+            "state": request_row.status,
+        },
+    )
+
     if not policy_result.requires_approval:
         trigger_execution(db, request_row.id)
         db.refresh(request_row)

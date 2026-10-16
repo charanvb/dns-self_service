@@ -10,8 +10,25 @@ on:
 
 jobs:
   unit:
-    name: unit tests
+    name: unit and workflow integration tests
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: dns_test
+          POSTGRES_PASSWORD: dns_test
+          POSTGRES_DB: dns_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U dns_test -d dns_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg2://dns_test:dns_test@localhost:5432/dns_test
+      TEST_DATABASE_URL: postgresql+psycopg2://dns_test:dns_test@localhost:5432/dns_test
     steps:
       - uses: actions/checkout@v4
 
@@ -22,5 +39,9 @@ jobs:
       - name: install dependencies
         run: pip install --no-cache-dir -r tests/requirements.txt
 
+      - name: apply database migrations
+        working-directory: shared/database
+        run: alembic upgrade head
+
       - name: run pytest
-        run: python -m pytest tests/unit -v
+        run: python -m pytest tests/unit tests/integration -v

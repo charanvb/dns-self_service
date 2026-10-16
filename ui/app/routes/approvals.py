@@ -96,7 +96,15 @@ def approve_request(
         )
     )
     db.commit()
-    logger.info("approval=%s request=%s approved by user=%s", approval.id, request_row.id, user.user_id)
+    logger.info(
+        "DNS request approved",
+        extra={
+            "request_id": request_row.id,
+            "actor_id": user.user_id,
+            "action": "dns_request.approved",
+            "state": request_row.status,
+        },
+    )
     trigger_execution(db, request_row.id)
     return {"status": "APPROVED"}
 
@@ -133,5 +141,13 @@ def reject_request(
         )
     )
     db.commit()
-    logger.info("approval=%s request=%s rejected by user=%s", approval.id, request_row.id, user.user_id)
+    logger.info(
+        "DNS request rejected",
+        extra={
+            "request_id": request_row.id,
+            "actor_id": user.user_id,
+            "action": "dns_request.rejected",
+            "state": request_row.status,
+        },
+    )
     return {"status": "REJECTED"}

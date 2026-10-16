@@ -54,6 +54,10 @@ def run_inventory_sync() -> int:
         session.add(sync_state)
         session.commit()
         sync_state_id = sync_state.id
+        logger.info(
+            "inventory sync started",
+            extra={"operation_id": sync_state_id, "action": "inventory_sync.started", "state": "RUNNING"},
+        )
 
         synced_count = 0
         offset = 0
@@ -68,7 +72,16 @@ def run_inventory_sync() -> int:
                     synced_count += 1
                 session.commit()
                 offset += len(zones)
-                logger.info("zones synced: %d/%d", offset, total)
+                logger.info(
+                    "zone page synced",
+                    extra={
+                        "operation_id": sync_state_id,
+                        "action": "inventory_sync.page_completed",
+                        "state": "RUNNING",
+                        "zones_synced": offset,
+                        "zones_total": total,
+                    },
+                )
                 if MAX_ZONES and offset >= int(MAX_ZONES):
                     logger.info("SYNC_MAX_ZONES=%s reached, stopping early", MAX_ZONES)
                     break
@@ -77,8 +90,25 @@ def run_inventory_sync() -> int:
             sync_state.records_synced = synced_count
             sync_state.completed_at = _now()
             session.commit()
+            logger.info(
+                "inventory sync completed",
+                extra={
+                    "operation_id": sync_state_id,
+                    "action": "inventory_sync.completed",
+                    "state": "COMPLETED",
+                    "zones_synced": synced_count,
+                },
+            )
         except Exception as exc:
-            logger.exception("zone sync failed: %s", exc)
+            logger.exception(
+                "zone sync failed",
+                extra={
+                    "operation_id": sync_state_id,
+                    "action": "inventory_sync.failed",
+                    "state": "FAILED",
+                    "outcome": "FAILURE",
+                },
+            )
             session.rollback()
             failed_state = session.get(DnsSyncState, sync_state_id)
             if failed_state:
