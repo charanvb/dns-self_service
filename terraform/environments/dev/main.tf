@@ -203,7 +203,7 @@ resource "google_cloud_run_v2_job" "request_execution_worker" {
           network    = var.vpc_network
           subnetwork = var.vpc_subnetwork
         }
-        egress = "ALL_TRAFFIC"
+        egress = "PRIVATE_RANGES_ONLY"
       }
     }
   }
