@@ -32,7 +32,7 @@ def next_soa_serial(current_serial: str, now: datetime | None = None) -> int:
     return int(f"{today}{suffix:02d}")
 
 
-def update_micetro_soa_serial(provider, zone, now: datetime | None = None) -> tuple[str, str]:
+def update_micetro_soa_serial(provider, zone, now: datetime | None = None) -> tuple[str, str, str]:
     soa_records = provider.find_records_by_name(
         zone.micetro_ref,
         fqdn=zone.zone_name,

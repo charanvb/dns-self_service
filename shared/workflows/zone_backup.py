@@ -139,6 +139,17 @@ def ensure_request_zone_backup(
                         extra={"zone_name": zone.zone_name, "provider": "micetro"},
                     )
                 )
+                session.add(
+                    AuditLog(
+                        request_id=request_id,
+                        action="UPDATE_SOA_SERIAL",
+                        entity_type="dns_record",
+                        entity_id=soa_record_ref,
+                        old_value={"serial": old_serial},
+                        new_value={"serial": new_serial},
+                        extra={"zone_name": zone.zone_name, "provider": "micetro"},
+                    )
+                )
 
             logger.info(
                 "Azure zone backup completed before Micetro change",

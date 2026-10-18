@@ -73,8 +73,7 @@ class DnsSyncState(Base):
 
 
 class DnsZoneBackup(Base):
-    """Tracks the Azure Automation runbook backup that the Executor requires to
-    succeed before any CREATE/MODIFY/DELETE is applied to a zone."""
+    """Tracks the Azure DNS snapshot and Micetro SOA update required before writes."""
 
     __tablename__ = "dns_zone_backups"
     __table_args__ = (
