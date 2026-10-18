@@ -16,6 +16,7 @@ from shared.policy.engine import PolicyEngine
 from shared.policy.rate_limit import RateLimitExceeded, check_request_rate_limit
 from shared.validation.common import ValidationError, validate_fqdn, validate_ttl
 from shared.validation.registry import SUPPORTED_RECORD_TYPES, validate_record_value
+from shared.workflows.references import allocate_request_reference
 from shared.workflows.notifications import enqueue_submission_notifications
 from shared.workflows.queue import enqueue_request_items
 
@@ -49,8 +50,13 @@ def create_request(
     except RateLimitExceeded as exc:
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, str(exc))
 
-    request_row = DnsRequest(requestor_id=user.user_id, zone_id=zone.id, status="SUBMITTED",
-                              justification=body.justification)
+    request_row = DnsRequest(
+        requestor_id=user.user_id,
+        zone_id=zone.id,
+        public_reference=allocate_request_reference(db),
+        status="SUBMITTED",
+        justification=body.justification,
+    )
     db.add(request_row)
     db.flush()  # assign request_row.id without committing yet
 
@@ -238,7 +244,7 @@ def create_request(
     db.flush()
     if not policy_result.requires_approval:
         enqueue_request_items(db, request_row, zone)
-    enqueue_submission_notifications(db, request_row, zone, policy_result.requires_approval)
+    enqueue_submission_notifications(db, request_row, zone, policy_result.requires_approval, item_rows)
     db.add(
         AuditLog(
             request_id=request_row.id,
@@ -276,6 +282,7 @@ def create_request(
 
     return RequestOut(
         id=request_row.id,
+        reference=request_row.public_reference,
         zone_id=request_row.zone_id,
         status=request_row.status,
         justification=request_row.justification,
@@ -298,6 +305,7 @@ def list_my_requests(
     return [
         {
             "id": r.id,
+            "reference": r.public_reference,
             "zone_name": zone_name,
             "status": r.status,
             "created_at": r.created_at.isoformat(),
@@ -338,6 +346,7 @@ def get_request(
 
     return RequestOut(
         id=request_row.id,
+        reference=request_row.public_reference,
         zone_id=request_row.zone_id,
         status=request_row.status,
         justification=request_row.justification,

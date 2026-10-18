@@ -45,7 +45,31 @@ jobs:
 
       - name: verify workflow schema persisted
         run: |
-          python -c 'import os; from sqlalchemy import create_engine, text; engine = create_engine(os.environ["DATABASE_URL"]); connection = engine.connect(); tables = ("workflow_outbox", "notification_outbox"); missing = [table for table in tables if not connection.scalar(text("SELECT to_regclass(:table_name) IS NOT NULL"), {"table_name": table})]; connection.close(); engine.dispose(); assert not missing, f"Workflow tables missing after alembic upgrade: {missing}"'
+          python - <<'PY'
+          import os
+          from sqlalchemy import create_engine, text
+
+          engine = create_engine(os.environ["DATABASE_URL"])
+          with engine.connect() as connection:
+            tables = ("workflow_outbox", "notification_outbox", "dns_request_reference_counters")
+            missing = [
+              table for table in tables
+              if not connection.scalar(
+                text("SELECT to_regclass(:table_name) IS NOT NULL"),
+                {"table_name": table},
+              )
+            ]
+            reference_column = connection.scalar(
+              text(
+                "SELECT EXISTS (SELECT 1 FROM information_schema.columns "
+                "WHERE table_schema = current_schema() AND table_name = 'dns_requests' "
+                "AND column_name = 'public_reference')"
+              )
+            )
+          engine.dispose()
+          assert not missing, f"Workflow tables missing after alembic upgrade: {missing}"
+          assert reference_column, "dns_requests.public_reference is missing after alembic upgrade"
+          PY
 
       - name: run pytest
         run: python -m pytest tests/unit tests/integration -v

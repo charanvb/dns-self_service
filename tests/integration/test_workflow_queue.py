@@ -1,4 +1,5 @@
 import os
+import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from threading import Barrier
@@ -40,6 +41,7 @@ from shared.workflows.queue import (
 from shared.observability.audit import install_audit_log_export
 from shared.workflows.execution import _process_claim
 from shared.workflows.notifications import send_pending_notifications
+from shared.workflows.references import allocate_request_reference
 
 
 @pytest.fixture
@@ -71,7 +73,12 @@ def _seed_request(factory, records, global_serialization=False):
         session.add_all([user, zone])
         session.flush()
 
-        request = DnsRequest(requestor_id=user.id, zone_id=zone.id, status="READY_TO_EXECUTE")
+        request = DnsRequest(
+            requestor_id=user.id,
+            zone_id=zone.id,
+            public_reference="DNS01010001",
+            status="READY_TO_EXECUTE",
+        )
         session.add(request)
         session.flush()
 
@@ -117,7 +124,12 @@ def test_request_and_outbox_rows_rollback_together(session_factory):
             zone = DnsZone(zone_name="rollback.example", micetro_ref="dnsZones/rollback")
             session.add_all([user, zone])
             session.flush()
-            request = DnsRequest(requestor_id=user.id, zone_id=zone.id, status="READY_TO_EXECUTE")
+            request = DnsRequest(
+                requestor_id=user.id,
+                zone_id=zone.id,
+                public_reference="DNS01010002",
+                status="READY_TO_EXECUTE",
+            )
             session.add(request)
             session.flush()
             item = DnsRequestItem(
@@ -176,6 +188,7 @@ def test_auto_approved_submission_commits_request_and_outbox_together(session_fa
             )
 
         assert result.status == "READY_TO_EXECUTE"
+        assert re.fullmatch(r"DNS\d{8,}", result.reference)
         provider.create_record.assert_not_called()
 
     with session_factory() as session:
@@ -190,6 +203,13 @@ def test_auto_approved_submission_commits_request_and_outbox_together(session_fa
         assert event.status == "PENDING"
         assert notification.event_type == "REQUEST_SUBMITTED"
         assert notification.recipient_email == "requestor@unilever.example"
+        assert notification.subject == f"{request.public_reference} | Request received"
+        assert "CREATE A" in notification.message
+        assert "api.example.com" in notification.message
+        assert "300 seconds" in notification.message
+        assert "IPv4 address" in notification.message
+        assert "192.0.2.4" in notification.message
+        assert "Please do not reply" in notification.message
 
 
 def test_admin_approval_commits_outbox_before_worker_execution(session_factory, monkeypatch):
@@ -204,7 +224,12 @@ def test_admin_approval_commits_outbox_before_worker_execution(session_factory, 
         zone = DnsZone(zone_name="example.com", micetro_ref="dnsZones/1", requires_approval=True)
         session.add_all([user, zone])
         session.flush()
-        request = DnsRequest(requestor_id=user.id, zone_id=zone.id, status="PENDING_APPROVAL")
+        request = DnsRequest(
+            requestor_id=user.id,
+            zone_id=zone.id,
+            public_reference="DNS01010003",
+            status="PENDING_APPROVAL",
+        )
         session.add(request)
         session.flush()
         item = DnsRequestItem(
@@ -251,13 +276,16 @@ def test_admin_approval_commits_outbox_before_worker_execution(session_factory, 
 
 def test_notification_sender_posts_logic_app_contract_and_marks_sent(session_factory, monkeypatch):
     request_id, _ = _seed_request(session_factory, [])
+    with session_factory() as session:
+        request = session.get(DnsRequest, request_id)
+        reference = request.public_reference
     notification = NotificationOutbox(
         request_id=request_id,
         idempotency_key=f"request:{request_id}:submitted:requestor",
         event_type="REQUEST_SUBMITTED",
         recipient_email="requestor@unilever.example",
-        subject=f"DNS request #{request_id} submitted",
-        message="Your DNS request was submitted.",
+        subject=f"{reference} | Request received",
+        message="Hello,<br><br>We received your request.",
         attachments=[],
     )
     with session_factory.begin() as session:
@@ -274,8 +302,8 @@ def test_notification_sender_posts_logic_app_contract_and_marks_sent(session_fac
         "https://logic-app.example/trigger",
         json={
             "ToEmail": "requestor@unilever.example",
-            "Subject": f"DNS request #{request_id} submitted",
-            "Message": "Your DNS request was submitted.",
+            "Subject": f"{reference} | Request received",
+            "Message": "Hello,<br><br>We received your request.",
         },
         timeout=20,
     )
@@ -283,6 +311,58 @@ def test_notification_sender_posts_logic_app_contract_and_marks_sent(session_fac
         saved = session.get(NotificationOutbox, notification_id)
         assert saved.status == "SENT"
         assert saved.lease_token is None
+
+
+def test_notification_sender_delivers_submission_before_completion(session_factory, monkeypatch):
+    request_id, _ = _seed_request(session_factory, [])
+    with session_factory() as session:
+        request = session.get(DnsRequest, request_id)
+        reference = request.public_reference
+    now = datetime.now(timezone.utc)
+    with session_factory.begin() as session:
+        session.add_all(
+            [
+                NotificationOutbox(
+                    request_id=request_id,
+                    idempotency_key=f"request:{request_id}:submitted:requestor",
+                    event_type="REQUEST_SUBMITTED",
+                    recipient_email="requestor@unilever.example",
+                    subject=f"{reference} | Request received",
+                    message="Request received.",
+                    available_at=now - timedelta(minutes=1),
+                ),
+                NotificationOutbox(
+                    request_id=request_id,
+                    idempotency_key=f"request:{request_id}:completed:requestor",
+                    event_type="REQUEST_COMPLETED",
+                    recipient_email="requestor@unilever.example",
+                    subject=f"{reference} | DNS changes completed",
+                    message="Request completed.",
+                    available_at=now,
+                ),
+            ]
+        )
+
+    monkeypatch.setenv("LOGIC_APP_WEBHOOK_URL", "https://logic-app.example/trigger")
+    responses = [MagicMock(), MagicMock()]
+    with patch("shared.workflows.notifications.requests.post", side_effect=responses) as post:
+        assert send_pending_notifications(session_factory) == 2
+
+    assert [call.kwargs["json"]["Subject"] for call in post.call_args_list] == [
+        f"{reference} | Request received",
+        f"{reference} | DNS changes completed",
+    ]
+
+
+def test_public_request_references_use_a_daily_two_digit_counter(session_factory):
+    with session_factory.begin() as session:
+        first = allocate_request_reference(session)
+        second = allocate_request_reference(session)
+
+    assert first.startswith("DNS")
+    assert first[3:9].isdigit()
+    assert first.endswith("01")
+    assert second == f"{first[:-2]}02"
 
 
 def test_enqueue_is_idempotent_per_request_item(session_factory):

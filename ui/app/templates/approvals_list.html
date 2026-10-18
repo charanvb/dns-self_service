@@ -30,12 +30,12 @@ async function load() {
   }
   const rows = items.map(a => `
     <tr>
-      <td><a href="/requests/${a.request_id}">#${a.request_id}</a></td>
+      <td><a href="/requests/${a.request_id}">${a.request_reference}</a></td>
       <td>${a.zone_name}</td>
       <td>${a.requestor}</td>
       <td>${a.justification || ""}</td>
       <td>${new Date(a.created_at).toLocaleString()}</td>
-      <td><a class="card-link" href="/requests/${a.request_id}">Review →</a></td>
+      <td><a class="card-link" href="/requests/${a.request_id}">Review ${a.request_reference} →</a></td>
     </tr>`).join("");
   el.innerHTML = `<table class="requests-table">
     <thead><tr><th>Request</th><th>Zone</th><th>Requestor</th><th>Justification</th><th>Submitted</th><th></th></tr></thead>

@@ -369,9 +369,12 @@ def finish_work_attempt(
             )
         )
 
-        sibling_statuses = session.execute(
-            select(DnsRequestItem.status).where(DnsRequestItem.request_id == request.id)
-        ).scalars().all()
+        request_items = session.scalars(
+            select(DnsRequestItem)
+            .where(DnsRequestItem.request_id == request.id)
+            .order_by(DnsRequestItem.id)
+        ).all()
+        sibling_statuses = [request_item.status for request_item in request_items]
         if any(state in _ACTIVE_ITEM_STATUSES for state in sibling_statuses):
             request.status = "PROCESSING"
         elif "NEEDS_RECONCILIATION" in sibling_statuses:
@@ -386,9 +389,10 @@ def finish_work_attempt(
             if zone is not None:
                 enqueue_request_result(
                     session,
-                    request.id,
+                    request,
                     zone.zone_name,
                     request.status,
+                    request_items,
                     error_message,
                 )
 

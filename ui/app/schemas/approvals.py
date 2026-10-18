@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 class ApprovalListItemOut(BaseModel):
     approval_request_id: int
     request_id: int
+    request_reference: str
     zone_id: int
     zone_name: str
     requestor: str

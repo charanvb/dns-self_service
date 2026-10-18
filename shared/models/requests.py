@@ -1,6 +1,8 @@
 # The core request workflow tables: one DnsRequest (the submission) has many
 # DnsRequestItems (individual CREATE/MODIFY/DELETE record changes within it).
-from sqlalchemy import BigInteger, CheckConstraint, ForeignKey, Index, Integer, String, Text
+from datetime import date
+
+from sqlalchemy import BigInteger, CheckConstraint, Date, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -50,6 +52,7 @@ class DnsRequest(TimestampMixin, Base):
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    public_reference: Mapped[str] = mapped_column(String(16), unique=True, nullable=False)
     requestor_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
     zone_id: Mapped[int] = mapped_column(ForeignKey("dns_zones.id", ondelete="RESTRICT"), nullable=False)
     status: Mapped[str] = mapped_column(String(30), nullable=False, default="SUBMITTED")
@@ -57,6 +60,13 @@ class DnsRequest(TimestampMixin, Base):
     failure_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
     items: Mapped[list["DnsRequestItem"]] = relationship(back_populates="request", cascade="all, delete-orphan")
+
+
+class DnsRequestReferenceCounter(Base):
+    __tablename__ = "dns_request_reference_counters"
+
+    request_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    last_number: Mapped[int] = mapped_column(Integer, nullable=False)
 
 
 class DnsRequestItem(TimestampMixin, Base):

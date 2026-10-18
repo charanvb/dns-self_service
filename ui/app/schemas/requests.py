@@ -71,6 +71,7 @@ class CreateRequestIn(BaseModel):
 
 class RequestOut(BaseModel):
     id: int
+    reference: str
     zone_id: int
     status: str
     justification: str | None

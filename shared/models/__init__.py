@@ -2,7 +2,7 @@ from shared.models.approvals import ApprovalAction, ApprovalRequest
 from shared.models.auth import Role, User, UserRole
 from shared.models.execution import AuditLog, DnsSyncState, DnsZoneBackup, ExecutionLog
 from shared.models.policies import DnsPolicy, PolicyRule
-from shared.models.requests import DnsRequest, DnsRequestItem
+from shared.models.requests import DnsRequest, DnsRequestItem, DnsRequestReferenceCounter
 from shared.models.system import SystemConfig
 from shared.models.zones import DnsZone, ZoneAdmin
 from shared.models.notifications import NotificationOutbox
@@ -22,6 +22,7 @@ __all__ = [
     "PolicyRule",
     "DnsRequest",
     "DnsRequestItem",
+    "DnsRequestReferenceCounter",
     "SystemConfig",
     "DnsZone",
     "ZoneAdmin",

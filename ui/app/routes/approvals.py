@@ -57,6 +57,7 @@ def list_pending_approvals(
         ApprovalListItemOut(
             approval_request_id=ar.id,
             request_id=req.id,
+            request_reference=req.public_reference,
             zone_id=req.zone_id,
             zone_name=zone_name,
             requestor=username,
@@ -99,7 +100,7 @@ def approve_request(
     if zone is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Request zone no longer exists")
     enqueue_request_items(db, request_row, zone)
-    enqueue_request_decision(db, request_row.id, zone.zone_name, "APPROVED")
+    enqueue_request_decision(db, request_row, zone.zone_name, "APPROVED", request_row.items)
     db.add(
         AuditLog(
             request_id=request_row.id,
@@ -145,7 +146,14 @@ def reject_request(
     request_row.failure_reason = body.reason or "Rejected by zone administrator."
     zone = db.get(DnsZone, request_row.zone_id)
     if zone is not None:
-        enqueue_request_decision(db, request_row.id, zone.zone_name, "REJECTED", request_row.failure_reason)
+        enqueue_request_decision(
+            db,
+            request_row,
+            zone.zone_name,
+            "REJECTED",
+            request_row.items,
+            request_row.failure_reason,
+        )
     db.add(
         AuditLog(
             request_id=request_row.id,

@@ -2,12 +2,13 @@ import logging
 import os
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from html import escape
 from uuid import uuid4
 
 import requests
-from sqlalchemy import and_, or_, select, update
+from sqlalchemy import and_, exists, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.orm import aliased, sessionmaker
 
 from shared.models.notifications import NotificationOutbox
 
@@ -35,6 +36,70 @@ class _ClaimedNotification:
 
 def _role_email(role: str) -> str | None:
     return os.environ.get(_ROLE_EMAIL_ENV[role], "").strip() or None
+
+
+def _format_value(value: dict | None) -> str:
+    if not value:
+        return "Not specified"
+    labels = {
+        "ipv4": "IPv4 address",
+        "ipv6": "IPv6 address",
+        "text": "TXT value",
+        "target": "Target",
+    }
+    return "; ".join(
+        f"{escape(labels.get(str(key).lower(), str(key).replace('_', ' ').title()))}: "
+        f"{escape(str(item))}"
+        for key, item in value.items()
+    )
+
+
+def _record_details(items: list, include_status: bool = False) -> str:
+    details = []
+    for index, item in enumerate(items, start=1):
+        parts = [
+            f"{index}. <strong>{escape(item.action.title())} {escape(item.record_type)}</strong> "
+            f"<code>{escape(item.fqdn)}</code>"
+        ]
+        if item.ttl is not None:
+            parts.append(f"TTL: {item.ttl} seconds")
+        previous_value = (item.expected_current_value or {}).get("value")
+        if item.action in ("MODIFY", "DELETE") and previous_value:
+            parts.append(f"Current value: {escape(str(previous_value))}")
+        if item.action in ("CREATE", "MODIFY"):
+            parts.append(f"Requested value: {_format_value(item.new_value)}")
+        if include_status:
+            parts.append(f"Result: {escape(item.status.replace('_', ' ').title())}")
+        details.append("<br>".join(parts))
+    return "<br><br>".join(details) if details else "No record details available."
+
+
+def _email_message(
+    request,
+    zone_name: str,
+    introduction: str,
+    items: list,
+    status: str | None = None,
+    reason: str | None = None,
+    include_item_status: bool = False,
+) -> str:
+    reference = escape(request.public_reference)
+    body = [
+        "Hello,<br><br>",
+        f"{escape(introduction)}<br><br>",
+        f"<strong>Request reference:</strong> {reference}<br>",
+        f"<strong>Zone:</strong> {escape(zone_name)}<br>",
+    ]
+    if status:
+        body.append(f"<strong>Status:</strong> {escape(status.replace('_', ' ').title())}<br>")
+    body.extend(["<br><strong>Requested DNS changes</strong><br>", _record_details(items, include_item_status)])
+    if reason:
+        body.append(f"<br><strong>Details:</strong> {escape(reason)}")
+    body.append(
+        "<br>Regards,<br>Cloud Ops Team<br><br>"
+        "<em>This is an automated notification. Please do not reply.</em>"
+    )
+    return "".join(body)
 
 
 def enqueue_notification(
@@ -68,17 +133,26 @@ def enqueue_notification(
     session.execute(statement.on_conflict_do_nothing(index_elements=["idempotency_key"]))
 
 
-def enqueue_submission_notifications(session, request, zone, requires_approval: bool) -> None:
+def enqueue_submission_notifications(session, request, zone, requires_approval: bool, items: list) -> None:
     request_id = request.id
-    approval_text = " It is waiting for administrator approval." if requires_approval else ""
+    reference = request.public_reference
+    status = "PENDING_APPROVAL" if requires_approval else request.status
+    message = _email_message(
+        request,
+        zone.zone_name,
+        "We have received your request to update the DNS records below.",
+        items,
+        status,
+    )
+    if requires_approval:
+        message += "<p>Your request is waiting for administrator approval.</p>"
     enqueue_notification(
         session,
         request_id,
         "REQUEST_SUBMITTED",
         _role_email("REQUESTOR"),
-        f"DNS request #{request_id} submitted",
-        f"DNS request #{request_id} for zone {zone.zone_name} was submitted with status "
-        f"{request.status}.{approval_text}",
+        f"{reference} | Request received",
+        message,
         f"request:{request_id}:submitted:requestor",
     )
     if requires_approval:
@@ -87,45 +161,57 @@ def enqueue_submission_notifications(session, request, zone, requires_approval: 
             request_id,
             "APPROVAL_REQUIRED",
             _role_email("ZONE_ADMIN"),
-            f"DNS request #{request_id} needs approval",
-            f"DNS request #{request_id} for zone {zone.zone_name} is waiting for administrator approval.",
+            f"{reference} | Approval required",
+            _email_message(
+                request,
+                zone.zone_name,
+                "A DNS change request requires your review.",
+                items,
+                "PENDING_APPROVAL",
+            ),
             f"request:{request_id}:approval-required",
         )
 
 
 def enqueue_request_decision(
-    session, request_id: int, zone_name: str, decision: str, reason: str | None = None
+    session, request, zone_name: str, decision: str, items: list, reason: str | None = None
 ) -> None:
     approved = decision == "APPROVED"
     verb = "approved" if approved else "rejected"
-    message = f"DNS request #{request_id} for zone {zone_name} was {verb}."
-    if reason and not approved:
-        message += f" Reason: {reason}"
+    request_id = request.id
+    reference = request.public_reference
     enqueue_notification(
         session,
         request_id,
         f"REQUEST_{decision}",
         _role_email("REQUESTOR"),
-        f"DNS request #{request_id} {verb}",
-        message,
+        f"{reference} | Request {verb}",
+        _email_message(
+            request,
+            zone_name,
+            f"Your DNS change request has been {verb}.",
+            items,
+            decision,
+            reason,
+        ),
         f"request:{request_id}:{decision.lower()}:requestor",
     )
 
 
 def enqueue_request_result(
-    session, request_id: int, zone_name: str, status: str, reason: str | None = None
+    session, request, zone_name: str, status: str, items: list, reason: str | None = None
 ) -> None:
+    request_id = request.id
+    reference = request.public_reference
     if status == "COMPLETED":
         event_type = "REQUEST_COMPLETED"
-        subject = f"DNS request #{request_id} completed"
-        message = f"DNS request #{request_id} for zone {zone_name} completed successfully."
+        subject = f"{reference} | DNS changes completed"
+        introduction = "The requested DNS changes have been completed successfully."
         roles = ("REQUESTOR",)
     else:
         event_type = "REQUEST_FAILED"
-        subject = f"DNS request #{request_id} needs attention"
-        message = f"DNS request #{request_id} for zone {zone_name} ended with status {status}."
-        if reason:
-            message += f" Details: {reason}"
+        subject = f"{reference} | DNS request needs attention"
+        introduction = "The DNS request needs attention and did not complete successfully."
         roles = ("REQUESTOR", "CLOUDOPS_ADMIN")
 
     for role in roles:
@@ -135,7 +221,15 @@ def enqueue_request_result(
             event_type,
             _role_email(role),
             subject,
-            message,
+            _email_message(
+                request,
+                zone_name,
+                introduction,
+                items,
+                status,
+                reason,
+                include_item_status=True,
+            ),
             f"request:{request_id}:{status.lower()}:{role.lower()}",
         )
 
@@ -154,48 +248,64 @@ def send_pending_notifications(
         return 0
 
     now = datetime.now(timezone.utc)
-    claimed: list[_ClaimedNotification] = []
-    with session_factory.begin() as session:
-        rows = session.scalars(
-            select(NotificationOutbox)
-            .where(
-                or_(
-                    and_(
-                        NotificationOutbox.status.in_(("PENDING", "RETRY_PENDING")),
-                        NotificationOutbox.available_at <= now,
+    sent = 0
+    processed = 0
+    blocked_requests: set[int] = set()
+    while processed < limit:
+        now = datetime.now(timezone.utc)
+        earlier_notification = aliased(NotificationOutbox)
+        has_earlier_unsent = exists(
+            select(earlier_notification.id).where(
+                earlier_notification.request_id == NotificationOutbox.request_id,
+                earlier_notification.id < NotificationOutbox.id,
+                earlier_notification.status.in_(
+                    ("PENDING", "PROCESSING", "RETRY_PENDING")
+                ),
+            )
+        )
+        with session_factory.begin() as session:
+            query = (
+                select(NotificationOutbox)
+                .where(
+                    or_(
+                        and_(
+                            NotificationOutbox.status.in_(("PENDING", "RETRY_PENDING")),
+                            NotificationOutbox.available_at <= now,
+                        ),
+                        and_(
+                            NotificationOutbox.status == "PROCESSING",
+                            NotificationOutbox.lease_expires_at <= now,
+                        ),
                     ),
-                    and_(
-                        NotificationOutbox.status == "PROCESSING",
-                        NotificationOutbox.lease_expires_at <= now,
-                    ),
+                    ~has_earlier_unsent,
                 )
             )
-            .order_by(NotificationOutbox.available_at, NotificationOutbox.id)
-            .with_for_update(skip_locked=True)
-            .limit(limit)
-        ).all()
-        for row in rows:
+            if blocked_requests:
+                query = query.where(NotificationOutbox.request_id.not_in(blocked_requests))
+            row = session.scalars(
+                query.order_by(NotificationOutbox.available_at, NotificationOutbox.id)
+                .with_for_update(skip_locked=True)
+                .limit(1)
+            ).first()
+            if row is None:
+                break
             lease_token = str(uuid4())
             row.status = "PROCESSING"
             row.lease_token = lease_token
             row.lease_expires_at = now + timedelta(seconds=lease_seconds)
             row.attempt_count += 1
-            claimed.append(
-                _ClaimedNotification(
-                    id=row.id,
-                    request_id=row.request_id,
-                    event_type=row.event_type,
-                    recipient_email=row.recipient_email,
-                    subject=row.subject,
-                    message=row.message,
-                    attachments=row.attachments,
-                    attempt_count=row.attempt_count,
-                    lease_token=lease_token,
-                )
+            notification = _ClaimedNotification(
+                id=row.id,
+                request_id=row.request_id,
+                event_type=row.event_type,
+                recipient_email=row.recipient_email,
+                subject=row.subject,
+                message=row.message,
+                attachments=row.attachments,
+                attempt_count=row.attempt_count,
+                lease_token=lease_token,
             )
-
-    sent = 0
-    for notification in claimed:
+        processed += 1
         payload = {
             "ToEmail": notification.recipient_email,
             "Subject": notification.subject,
@@ -270,6 +380,7 @@ def send_pending_notifications(
                 "delivery_error": error,
             },
         )
+        blocked_requests.add(notification.request_id)
 
     logger.info(
         "notification batch finished",

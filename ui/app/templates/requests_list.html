@@ -26,13 +26,13 @@ async function load() {
   }
   const rows = items.map(r => `
     <tr>
-      <td><a href="/requests/${r.id}">#${r.id}</a></td>
+      <td><a href="/requests/${r.id}">${r.reference}</a></td>
       <td>${r.zone_name}</td>
       <td><span class="status-badge ${r.status}">${r.status.replace("_"," ")}</span></td>
       <td>${new Date(r.created_at).toLocaleString()}</td>
     </tr>`).join("");
   el.innerHTML = `<table class="requests-table">
-    <thead><tr><th>ID</th><th>Zone</th><th>Status</th><th>Created</th></tr></thead>
+    <thead><tr><th>Request reference</th><th>Zone</th><th>Status</th><th>Created</th></tr></thead>
     <tbody>${rows}</tbody>
   </table>`;
 }

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Request #{{ request_id }} — DNS Self-Service{% endblock %}
+{% block title %}DNS Request — DNS Self-Service{% endblock %}
 {% block body %}
 <div class="topbar">
   <div class="brand"><span class="logo-dot"></span> DNS Self-Service</div>
@@ -11,7 +11,7 @@
 
 <div class="page">
   <a class="back-link" href="/requests">&larr; Back to my requests</a>
-  <h1 class="welcome">Request #{{ request_id }}</h1>
+  <h1 class="welcome" id="request-title">DNS Request</h1>
   <div id="content"></div>
 </div>
 
@@ -25,6 +25,8 @@ async function load() {
     return;
   }
   const r = await res.json();
+  document.title = `${r.reference} — DNS Self-Service`;
+  document.getElementById("request-title").textContent = r.reference;
   const myRoles = {{ roles | tojson }};
   const canDecide = r.approval_status === "PENDING"
     && (myRoles.includes("ZONE_ADMIN") || myRoles.includes("CLOUDOPS_ADMIN"));
