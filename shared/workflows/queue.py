@@ -10,6 +10,8 @@ from sqlalchemy.orm import Session, sessionmaker
 from shared.models.execution import AuditLog, ExecutionLog
 from shared.models.requests import DnsRequest, DnsRequestItem
 from shared.models.system import SystemConfig
+from shared.models.zones import DnsZone
+from shared.workflows.notifications import enqueue_request_result
 from shared.models.workflows import WorkflowAttempt, WorkflowConflictLock, WorkflowOutbox
 from shared.models.zones import DnsZone
 from shared.workflows.keys import dns_conflict_key, dns_name_conflict_key
@@ -378,6 +380,17 @@ def finish_work_attempt(
             request.status = "PARTIAL_FAILURE" if "SUCCEEDED" in sibling_statuses else "FAILED"
         elif all(state in ("SUCCEEDED", "SKIPPED") for state in sibling_statuses):
             request.status = "COMPLETED"
+
+        if request.status in ("COMPLETED", "FAILED", "PARTIAL_FAILURE", "NEEDS_RECONCILIATION"):
+            zone = session.get(DnsZone, request.zone_id)
+            if zone is not None:
+                enqueue_request_result(
+                    session,
+                    request.id,
+                    zone.zone_name,
+                    request.status,
+                    error_message,
+                )
 
         session.execute(
             delete(WorkflowConflictLock).where(

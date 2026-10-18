@@ -13,6 +13,7 @@ from shared.models.auth import User
 from shared.models.execution import AuditLog
 from shared.models.requests import DnsRequest
 from shared.models.zones import DnsZone, ZoneAdmin
+from shared.workflows.notifications import enqueue_request_decision
 from shared.workflows.queue import enqueue_request_items
 
 from ui.app.schemas.approvals import ApprovalActionIn, ApprovalListItemOut
@@ -98,6 +99,7 @@ def approve_request(
     if zone is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Request zone no longer exists")
     enqueue_request_items(db, request_row, zone)
+    enqueue_request_decision(db, request_row.id, zone.zone_name, "APPROVED")
     db.add(
         AuditLog(
             request_id=request_row.id,
@@ -141,6 +143,9 @@ def reject_request(
     db.add(ApprovalAction(approval_request_id=approval.id, approver_id=user.user_id, action="REJECT"))
     request_row.status = "REJECTED"
     request_row.failure_reason = body.reason or "Rejected by zone administrator."
+    zone = db.get(DnsZone, request_row.zone_id)
+    if zone is not None:
+        enqueue_request_decision(db, request_row.id, zone.zone_name, "REJECTED", request_row.failure_reason)
     db.add(
         AuditLog(
             request_id=request_row.id,

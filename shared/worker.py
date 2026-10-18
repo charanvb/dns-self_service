@@ -2,8 +2,10 @@ import argparse
 import logging
 import os
 
+from shared.database.session import get_session_factory
 from shared.observability import configure_cloud_logging
 from shared.workflows.inventory_sync import run_inventory_sync
+from shared.workflows.notifications import send_pending_notifications
 
 configure_cloud_logging()
 logger = logging.getLogger("shared.worker")
@@ -18,6 +20,7 @@ def main() -> int:
         from shared.workflows.execution import run_queue_batch
 
         processed = run_queue_batch(max_items=int(os.environ.get("WORKFLOW_BATCH_SIZE", "20")))
+        notifications_sent = send_pending_notifications(get_session_factory())
         logger.info(
             "workflow batch completed",
             extra={
@@ -25,6 +28,7 @@ def main() -> int:
                 "state": "COMPLETED",
                 "outcome": "SUCCESS",
                 "operation_count": processed,
+                "notification_count": notifications_sent,
             },
         )
         return 0

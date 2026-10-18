@@ -11,13 +11,19 @@ Runtime config is injected via environment variables; secret values are mounted/
 | `micetro-api-username` | Micetro QA API user |
 | `micetro-api-password` | Micetro QA API password |
 | `app-auth-signing-key` | Signing key for local/test auth session tokens (pre-CIH) |
+| `logic-app-webhook-url` | Azure Logic App HTTP trigger used by the shared worker to send email notifications |
 
-The inventory-sync Job reads the database and Micetro secrets using its dedicated runtime
-service account. Cloud Scheduler starts the Job through the Cloud Run API using IAM OAuth; it
-does not need an IAP OAuth client or a shared HTTP token.
+The shared background Job reads the database, Micetro and Logic App secrets using the existing
+application service account. Cloud Scheduler starts inventory-sync mode through the Cloud Run
+API using IAM OAuth; DNS queue processing and notification delivery are started manually.
 
-> [!NOTE]
-> Azure Logic App notification webhook (`logic-app-webhook-url`) and Azure Automation zone backup (`azure-automation-backup-webhook-url`, `azure-automation-backup-callback-secret`, `APP_CALLBACK_BASE_URL`) have been deferred and removed from active deployment pending architectural review.
+Role notification recipients are non-secret Terraform settings: requestors and zone admins use
+the Unilever address; CloudOps admins use the HCL address. These temporary role-level destinations
+can be replaced with each user's SSO email later. The UI stores notification events in PostgreSQL;
+only the worker can read the Logic App webhook secret.
+
+Azure Automation zone backup (`azure-automation-backup-webhook-url`,
+`azure-automation-backup-callback-secret`, `APP_CALLBACK_BASE_URL`) remains deferred.
 
 ## Local test users (Phase 3 — local auth only, replaced by CIH/SSO later)
 

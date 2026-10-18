@@ -33,13 +33,15 @@ module "ui_service" {
   vpc_egress            = "ALL_TRAFFIC" # UI now calls Micetro live (request wizard) — same reachability fix as inventory-sync
   env_vars = [
     { name = "MICETRO_API_URL", value = "https://ssportal-qa.unilever.com/mmws/api/v2" },
+    { name = "NOTIFICATION_REQUESTOR_EMAIL", value = var.notification_requestor_email },
+    { name = "NOTIFICATION_ZONE_ADMIN_EMAIL", value = var.notification_zone_admin_email },
+    { name = "NOTIFICATION_CLOUDOPS_ADMIN_EMAIL", value = var.notification_cloudops_admin_email },
   ]
   secret_env_vars = [
     { name = "DATABASE_URL", secret_id = "db-connection-string" },
     { name = "APP_AUTH_SIGNING_KEY", secret_id = "app-auth-signing-key" },
     { name = "MICETRO_API_USERNAME", secret_id = "micetro-api-username" },
     { name = "MICETRO_API_PASSWORD", secret_id = "micetro-api-password" },
-    # Azure Automation backup and Logic App webhook secrets are deferred for later review.
   ]
 
   depends_on = [module.secret_manager]
@@ -69,80 +71,11 @@ resource "google_project_iam_member" "workflow_scheduler_job_runner" {
   member  = "serviceAccount:${var.application_service_account_email}"
 }
 
-resource "google_cloud_run_v2_job" "inventory_sync" {
-  name                = "dns-self-service-inventory-sync"
-  project             = var.project_id
-  location            = var.region
-  deletion_protection = false
-
-  template {
-    task_count  = 1
-    parallelism = 1
-
-    template {
-      service_account = var.application_service_account_email
-      timeout         = "3600s"
-      max_retries     = 1
-
-      containers {
-        image   = "${module.artifact_registry.repository_url}/ui:latest"
-        command = ["python"]
-        args    = ["-m", "shared.worker"]
-
-        env {
-          name  = "MICETRO_API_URL"
-          value = "https://ssportal-qa.unilever.com/mmws/api/v2"
-        }
-        env {
-          name  = "SYNC_PAGE_SIZE"
-          value = "200"
-        }
-        env {
-          name = "DATABASE_URL"
-          value_source {
-            secret_key_ref {
-              secret  = "db-connection-string"
-              version = "latest"
-            }
-          }
-        }
-        env {
-          name = "MICETRO_API_USERNAME"
-          value_source {
-            secret_key_ref {
-              secret  = "micetro-api-username"
-              version = "latest"
-            }
-          }
-        }
-        env {
-          name = "MICETRO_API_PASSWORD"
-          value_source {
-            secret_key_ref {
-              secret  = "micetro-api-password"
-              version = "latest"
-            }
-          }
-        }
-      }
-
-      vpc_access {
-        network_interfaces {
-          network    = var.vpc_network
-          subnetwork = var.vpc_subnetwork
-        }
-        egress = "ALL_TRAFFIC"
-      }
-    }
-  }
-
-  lifecycle {
-    ignore_changes = [template[0].template[0].containers[0].image]
-  }
-
-  depends_on = [
-    module.secret_manager,
-  ]
+resource "google_secret_manager_secret_iam_member" "logic_app_webhook_accessor" {
+  project   = var.project_id
+  secret_id = "logic-app-webhook-url"
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${var.application_service_account_email}"
 }
 
 resource "google_cloud_scheduler_job" "inventory_sync" {
@@ -154,7 +87,16 @@ resource "google_cloud_scheduler_job" "inventory_sync" {
 
   http_target {
     http_method = "POST"
-    uri         = "https://run.googleapis.com/v2/projects/${var.project_id}/locations/${var.region}/jobs/${google_cloud_run_v2_job.inventory_sync.name}:run"
+    uri         = "https://run.googleapis.com/v2/projects/${var.project_id}/locations/${var.region}/jobs/${google_cloud_run_v2_job.request_execution_worker.name}:run"
+    headers     = { "Content-Type" = "application/json" }
+    body = base64encode(jsonencode({
+      overrides = {
+        containerOverrides = [{
+          name = "worker"
+          args = ["-m", "shared.worker", "--mode", "inventory-sync"]
+        }]
+      }
+    }))
 
     oauth_token {
       service_account_email = var.application_service_account_email
@@ -175,10 +117,9 @@ resource "google_cloud_scheduler_job" "inventory_sync" {
 }
 
 resource "google_cloud_run_v2_job" "request_execution_worker" {
-  name                = "dns-self-service-request-execution"
-  project             = var.project_id
-  location            = var.region
-  deletion_protection = false
+  name     = "dns-self-service-request-execution"
+  project  = var.project_id
+  location = var.region
 
   template {
     task_count  = 1
@@ -190,6 +131,7 @@ resource "google_cloud_run_v2_job" "request_execution_worker" {
       max_retries     = 1
 
       containers {
+        name    = "worker"
         image   = "${module.artifact_registry.repository_url}/ui:latest"
         command = ["python"]
         args    = ["-m", "shared.worker", "--mode", "queue"]
@@ -201,6 +143,22 @@ resource "google_cloud_run_v2_job" "request_execution_worker" {
         env {
           name  = "WORKFLOW_BATCH_SIZE"
           value = "20"
+        }
+        env {
+          name  = "SYNC_PAGE_SIZE"
+          value = "200"
+        }
+        env {
+          name  = "NOTIFICATION_REQUESTOR_EMAIL"
+          value = var.notification_requestor_email
+        }
+        env {
+          name  = "NOTIFICATION_ZONE_ADMIN_EMAIL"
+          value = var.notification_zone_admin_email
+        }
+        env {
+          name  = "NOTIFICATION_CLOUDOPS_ADMIN_EMAIL"
+          value = var.notification_cloudops_admin_email
         }
         env {
           name = "DATABASE_URL"
@@ -229,6 +187,15 @@ resource "google_cloud_run_v2_job" "request_execution_worker" {
             }
           }
         }
+        env {
+          name = "LOGIC_APP_WEBHOOK_URL"
+          value_source {
+            secret_key_ref {
+              secret  = "logic-app-webhook-url"
+              version = "latest"
+            }
+          }
+        }
       }
 
       vpc_access {
@@ -245,34 +212,6 @@ resource "google_cloud_run_v2_job" "request_execution_worker" {
     ignore_changes = [template[0].template[0].containers[0].image]
   }
 
-  depends_on = [module.secret_manager]
+  depends_on = [module.secret_manager, google_secret_manager_secret_iam_member.logic_app_webhook_accessor]
 }
-
-resource "google_cloud_scheduler_job" "request_execution_worker" {
-  name      = "dns-self-service-request-execution-trigger"
-  project   = var.project_id
-  region    = var.region
-  schedule  = "* * * * *"
-  time_zone = "Etc/UTC"
-  paused    = true
-
-  http_target {
-    http_method = "POST"
-    uri         = "https://run.googleapis.com/v2/projects/${var.project_id}/locations/${var.region}/jobs/${google_cloud_run_v2_job.request_execution_worker.name}:run"
-
-    oauth_token {
-      service_account_email = var.application_service_account_email
-      scope                 = "https://www.googleapis.com/auth/cloud-platform"
-    }
-  }
-
-  retry_config {
-    retry_count          = 3
-    min_backoff_duration = "5s"
-    max_backoff_duration = "120s"
-    max_doublings        = 5
-  }
-
-  depends_on = [google_project_iam_member.workflow_scheduler_job_runner]
-}
-
+# All background workflow modes use this shared Cloud Run Job.

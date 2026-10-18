@@ -20,6 +20,21 @@ variable "application_service_account_email" {
   default     = "ul-fs-t-902550-svc01@ul-fs-t-902550-prj.iam.gserviceaccount.com"
 }
 
+variable "notification_requestor_email" {
+  type    = string
+  default = "balakrishna.vankayala@unilever.com"
+}
+
+variable "notification_zone_admin_email" {
+  type    = string
+  default = "balakrishna.vankayala@unilever.com"
+}
+
+variable "notification_cloudops_admin_email" {
+  type    = string
+  default = "balakrishnach.vanka@hcltech.com"
+}
+
 # Secrets whose containers already exist (created manually via Console) and
 # must be imported into state before the first `terraform apply` — see README.
 # Remaining secrets are declared here too; Terraform creates their containers.

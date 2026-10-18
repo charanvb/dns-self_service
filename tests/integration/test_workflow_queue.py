@@ -15,6 +15,7 @@ from shared.models import (
     DnsRequest,
     DnsRequestItem,
     DnsZone,
+    NotificationOutbox,
     SystemConfig,
     User,
     WorkflowAttempt,
@@ -38,6 +39,7 @@ from shared.workflows.queue import (
 )
 from shared.observability.audit import install_audit_log_export
 from shared.workflows.execution import _process_claim
+from shared.workflows.notifications import send_pending_notifications
 
 
 @pytest.fixture
@@ -135,7 +137,8 @@ def test_request_and_outbox_rows_rollback_together(session_factory):
         assert session.scalar(select(func.count()).select_from(WorkflowOutbox)) == 0
 
 
-def test_auto_approved_submission_commits_request_and_outbox_together(session_factory):
+def test_auto_approved_submission_commits_request_and_outbox_together(session_factory, monkeypatch):
+    monkeypatch.setenv("NOTIFICATION_REQUESTOR_EMAIL", "requestor@unilever.example")
     with session_factory() as session:
         user = User(
             username="auto-user",
@@ -179,12 +182,18 @@ def test_auto_approved_submission_commits_request_and_outbox_together(session_fa
         request = session.get(DnsRequest, result.id)
         item = session.scalar(select(DnsRequestItem).where(DnsRequestItem.request_id == result.id))
         event = session.scalar(select(WorkflowOutbox).where(WorkflowOutbox.request_item_id == item.id))
+        notification = session.scalar(
+            select(NotificationOutbox).where(NotificationOutbox.request_id == result.id)
+        )
         assert request.status == "READY_TO_EXECUTE"
         assert item.status == "PENDING"
         assert event.status == "PENDING"
+        assert notification.event_type == "REQUEST_SUBMITTED"
+        assert notification.recipient_email == "requestor@unilever.example"
 
 
-def test_admin_approval_commits_outbox_before_worker_execution(session_factory):
+def test_admin_approval_commits_outbox_before_worker_execution(session_factory, monkeypatch):
+    monkeypatch.setenv("NOTIFICATION_REQUESTOR_EMAIL", "requestor@unilever.example")
     with session_factory() as session:
         user = User(
             username="approver",
@@ -229,11 +238,52 @@ def test_admin_approval_commits_outbox_before_worker_execution(session_factory):
         audit = session.scalar(
             select(AuditLog).where(AuditLog.request_id == request_id, AuditLog.action == "APPROVE_REQUEST")
         )
+        notification = session.scalar(
+            select(NotificationOutbox).where(NotificationOutbox.request_id == request_id)
+        )
         assert request.status == "READY_TO_EXECUTE"
         assert approval.status == "APPROVED"
         assert action.action == "APPROVE"
         assert event.status == "PENDING"
         assert audit is not None
+        assert notification.event_type == "REQUEST_APPROVED"
+
+
+def test_notification_sender_posts_logic_app_contract_and_marks_sent(session_factory, monkeypatch):
+    request_id, _ = _seed_request(session_factory, [])
+    notification = NotificationOutbox(
+        request_id=request_id,
+        idempotency_key=f"request:{request_id}:submitted:requestor",
+        event_type="REQUEST_SUBMITTED",
+        recipient_email="requestor@unilever.example",
+        subject=f"DNS request #{request_id} submitted",
+        message="Your DNS request was submitted.",
+        attachments=[],
+    )
+    with session_factory.begin() as session:
+        session.add(notification)
+        session.flush()
+        notification_id = notification.id
+
+    monkeypatch.setenv("LOGIC_APP_WEBHOOK_URL", "https://logic-app.example/trigger")
+    response = MagicMock()
+    with patch("shared.workflows.notifications.requests.post", return_value=response) as post:
+        assert send_pending_notifications(session_factory) == 1
+
+    post.assert_called_once_with(
+        "https://logic-app.example/trigger",
+        json={
+            "ToEmail": "requestor@unilever.example",
+            "Subject": f"DNS request #{request_id} submitted",
+            "Message": "Your DNS request was submitted.",
+            "Attachments": [],
+        },
+        timeout=20,
+    )
+    with session_factory() as session:
+        saved = session.get(NotificationOutbox, notification_id)
+        assert saved.status == "SENT"
+        assert saved.lease_token is None
 
 
 def test_enqueue_is_idempotent_per_request_item(session_factory):

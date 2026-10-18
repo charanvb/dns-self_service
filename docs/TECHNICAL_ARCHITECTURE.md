@@ -41,19 +41,14 @@ flowchart TB
   - Migrations: `alembic upgrade head` runs as a startup step before the web server starts
     (no separate migration image/job)
 
-- Inventory-sync worker:
-  - Path: `shared/workflows/inventory_sync.py`, invoked by `shared/worker.py`
-  - Runtime: standalone Cloud Run Job, using the same image with `python -m shared.worker`
-  - Trigger: Cloud Scheduler calls the Cloud Run Jobs API with an IAM OAuth token; IAP is
-    not on this machine-to-machine path
-  - Schedule: every six hours; it upserts zone inventory into PostgreSQL
-  - Boundary: DNS request execution is still synchronous in the UI and is not yet a worker
-
-- Request-execution worker (deployed but not active yet):
-  - Separate Cloud Run Job using `python -m shared.worker --mode queue`
-  - Its one-minute Cloud Scheduler trigger is paused until the UI and approval routes write
-    outbox events in the same transaction as their state changes
-  - PostgreSQL stores each work item, its attempts/leases/fencing token, and its conflict locks
+- Shared background worker:
+  - Path: `shared/worker.py` dispatches queue and inventory-sync modes from one Cloud Run Job
+  - Manual execution uses `python -m shared.worker --mode queue`; this processes queued DNS
+    work and sends pending Logic App notifications
+  - Cloud Scheduler calls the same Job every six hours with an inventory-sync argument override
+  - DNS request scheduling is disabled; operators run the Job manually when ready
+  - PostgreSQL stores DNS work items, attempts/leases/fencing tokens, conflict locks and
+    durable notification records
 
 - Shared domain layer:
   - Path: shared
@@ -87,7 +82,7 @@ Security and auth:
 - httpOnly cookie-based sessions
 
 Platform and delivery:
-- Google Cloud Run service for the IAP UI and one Cloud Run Job for inventory sync
+- Google Cloud Run service for the IAP UI and one shared Cloud Run Job for background work
 - Google Secret Manager
 - Artifact Registry
 - Terraform >= 1.5.0, hashicorp/google >= 6.31.0 and < 7.0.0
@@ -224,13 +219,13 @@ Rationale:
 
 Delivery model:
 - Changes are built and deployed via GitHub Actions.
-- The UI and background Jobs share one Docker image and execution code. This environment
+- The UI and the shared background Job use one Docker image and execution code. This environment
   reuses the existing `ul-fs-t-902550-svc01` service account for deployment, UI, worker and
   Scheduler; separate least-privilege identities remain a possible later hardening step.
 - UI DB migrations run at UI container startup (`alembic upgrade head`).
-- Cloud Scheduler starts the inventory-sync Job through the Cloud Run Jobs API using IAM OAuth;
+- Cloud Scheduler starts inventory-sync mode through the Cloud Run Jobs API using IAM OAuth;
   it does not call the IAP-protected UI.
-- DNS request execution remains synchronous in the UI pending the durable worker cutover.
+- DNS requests are written to PostgreSQL by the UI and executed only by a manual worker run.
 - Terraform pipeline governs infrastructure drift and updates.
 
 Runtime config and secrets:

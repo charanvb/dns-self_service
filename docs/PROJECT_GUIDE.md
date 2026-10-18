@@ -41,8 +41,8 @@ shared/                Code imported by the UI app (both request-handling routes
   dns_provider/          Provider-agnostic DNS interface (ZoneDTO/RecordDTO + abstract base)
   micetro/               The ONE concrete implementation of dns_provider today
   executor/              Applies an approved request's items to Micetro, logs results
-  workflows/             Inventory sync and queue worker logic; shared/worker.py selects
-                         its task mode in a separate Cloud Run Job
+  workflows/             Inventory sync, DNS queue and notification delivery; shared/worker.py
+                         selects the task mode in one shared Cloud Run Job
 
 terraform/             Infrastructure as code (GCP)
   modules/                Reusable building blocks (Cloud Run service, IAM, secrets, registry)
@@ -53,10 +53,11 @@ tests/unit/            Unit tests (pytest) — run automatically on every push/P
 docs/                  This guide + environment variable reference
 ```
 
-**Golden rule:** the UI and worker are separate Cloud Run runtime components but share one
-Docker image. Domain/workflow logic goes in `shared/`; FastAPI routes, templates and schemas
-go in `ui/`. Background work must not call the UI service. The inventory-sync Job is the
-first independent worker; DNS request execution has not moved yet.
+**Golden rule:** the UI service and one background Cloud Run Job share a Docker image.
+Domain/workflow logic goes in `shared/`; FastAPI routes, templates and schemas go in `ui/`.
+The UI validates live Micetro data and writes requests/outbox records; the Job handles DNS
+execution, notification delivery and inventory sync. DNS execution is manual until its
+Scheduler is deliberately enabled.
 
 ---
 

@@ -5,6 +5,7 @@ from shared.models.policies import DnsPolicy, PolicyRule
 from shared.models.requests import DnsRequest, DnsRequestItem
 from shared.models.system import SystemConfig
 from shared.models.zones import DnsZone, ZoneAdmin
+from shared.models.notifications import NotificationOutbox
 from shared.models.workflows import WorkflowAttempt, WorkflowConflictLock, WorkflowOutbox
 
 __all__ = [
@@ -24,6 +25,7 @@ __all__ = [
     "SystemConfig",
     "DnsZone",
     "ZoneAdmin",
+    "NotificationOutbox",
     "WorkflowAttempt",
     "WorkflowConflictLock",
     "WorkflowOutbox",

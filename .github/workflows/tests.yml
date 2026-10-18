@@ -45,7 +45,7 @@ jobs:
 
       - name: verify workflow schema persisted
         run: |
-          python -c 'import os; from sqlalchemy import create_engine, text; engine = create_engine(os.environ["DATABASE_URL"]); connection = engine.connect(); exists = connection.scalar(text("SELECT to_regclass(:table_name) IS NOT NULL"), {"table_name": "workflow_outbox"}); connection.close(); engine.dispose(); assert exists, "workflow_outbox is missing after alembic upgrade"'
+          python -c 'import os; from sqlalchemy import create_engine, text; engine = create_engine(os.environ["DATABASE_URL"]); connection = engine.connect(); tables = ("workflow_outbox", "notification_outbox"); missing = [table for table in tables if not connection.scalar(text("SELECT to_regclass(:table_name) IS NOT NULL"), {"table_name": table})]; connection.close(); engine.dispose(); assert not missing, f"Workflow tables missing after alembic upgrade: {missing}"'
 
       - name: run pytest
         run: python -m pytest tests/unit tests/integration -v

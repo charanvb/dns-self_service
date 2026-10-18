@@ -16,6 +16,7 @@ from shared.policy.engine import PolicyEngine
 from shared.policy.rate_limit import RateLimitExceeded, check_request_rate_limit
 from shared.validation.common import ValidationError, validate_fqdn, validate_ttl
 from shared.validation.registry import SUPPORTED_RECORD_TYPES, validate_record_value
+from shared.workflows.notifications import enqueue_submission_notifications
 from shared.workflows.queue import enqueue_request_items
 
 from ui.app.schemas import CreateRequestIn, RequestItemOut, RequestOut
@@ -237,6 +238,7 @@ def create_request(
     db.flush()
     if not policy_result.requires_approval:
         enqueue_request_items(db, request_row, zone)
+    enqueue_submission_notifications(db, request_row, zone, policy_result.requires_approval)
     db.add(
         AuditLog(
             request_id=request_row.id,
