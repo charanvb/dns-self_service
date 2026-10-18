@@ -204,7 +204,7 @@ def test_auto_approved_submission_commits_request_and_outbox_together(session_fa
         assert notification.event_type == "REQUEST_SUBMITTED"
         assert notification.recipient_email == "requestor@unilever.example"
         assert notification.subject == f"{request.public_reference} | Request received"
-        assert "CREATE A" in notification.message
+        assert "Create A" in notification.message
         assert "api.example.com" in notification.message
         assert "300 seconds" in notification.message
         assert "IPv4 address" in notification.message
