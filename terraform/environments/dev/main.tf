@@ -254,7 +254,7 @@ resource "google_cloud_scheduler_job" "request_execution_worker" {
   region    = var.region
   schedule  = "* * * * *"
   time_zone = "Etc/UTC"
-  paused    = false
+  paused    = true
 
   http_target {
     http_method = "POST"
