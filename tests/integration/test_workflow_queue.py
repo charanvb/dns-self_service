@@ -591,6 +591,13 @@ def test_provider_success_then_worker_crash_does_not_repeat_create(session_facto
     ):
         _process_claim(second_claim, session_factory)
 
+    provider.create_record.assert_called_once()
+    with session_factory() as session:
+        outbox = session.get(WorkflowOutbox, second_claim.outbox_id)
+        item = session.get(DnsRequestItem, second_claim.operation_id)
+        assert outbox.status == "NEEDS_RECONCILIATION"
+        assert item.status == "NEEDS_RECONCILIATION"
+
 
 def test_zone_backup_and_soa_update_are_done_once_per_request(session_factory):
     request_id, _ = _seed_request(session_factory, [])
@@ -638,13 +645,6 @@ def test_zone_backup_and_soa_update_are_done_once_per_request(session_factory):
         assert backup_audit is not None
         assert soa_audit.old_value == {"serial": "2026101800"}
         assert soa_audit.new_value == {"serial": "2026101900"}
-
-    assert provider.create_record.call_count == 1
-    with session_factory() as session:
-        outbox = session.get(WorkflowOutbox, second_claim.outbox_id)
-        item = session.get(DnsRequestItem, second_claim.operation_id)
-        assert outbox.status == "NEEDS_RECONCILIATION"
-        assert item.status == "NEEDS_RECONCILIATION"
 
 
 def test_audit_log_is_exported_only_after_commit(session_factory, caplog):
