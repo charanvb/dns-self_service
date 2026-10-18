@@ -42,12 +42,14 @@ def run_migrations_online() -> None:
     )
     with connectable.connect() as connection:
         connection.exec_driver_sql("SELECT pg_advisory_lock(489968747120133551)")
+        connection.commit()
         try:
             context.configure(connection=connection, target_metadata=target_metadata)
             with context.begin_transaction():
                 context.run_migrations()
         finally:
             connection.exec_driver_sql("SELECT pg_advisory_unlock(489968747120133551)")
+            connection.commit()
 
 
 if context.is_offline_mode():

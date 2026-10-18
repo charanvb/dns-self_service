@@ -43,5 +43,9 @@ jobs:
         working-directory: shared/database
         run: alembic upgrade head
 
+      - name: verify workflow schema persisted
+        run: |
+          python -c 'import os; from sqlalchemy import create_engine, text; engine = create_engine(os.environ["DATABASE_URL"]); connection = engine.connect(); exists = connection.scalar(text("SELECT to_regclass(:table_name) IS NOT NULL"), {"table_name": "workflow_outbox"}); connection.close(); engine.dispose(); assert exists, "workflow_outbox is missing after alembic upgrade"'
+
       - name: run pytest
         run: python -m pytest tests/unit tests/integration -v
