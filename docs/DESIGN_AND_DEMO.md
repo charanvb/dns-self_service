@@ -166,9 +166,9 @@ flowchart TB
 - **SSO / enterprise identity integration** — current auth is local username+password
   (bcrypt + JWT session cookie); roles are seeded manually. Designed to be swapped for
   SSO/CIH later without touching the authorization logic.
-- **Azure Automation pre-write zone backup** — deferred pending architecture and webhook
-  configuration review (see `docs/environment-variables.md`). Email notifications use the
-  Logic App webhook through the shared worker.
+- **Azure Automation runbook backup** — deferred. Azure DNS zone snapshots to Blob and Micetro
+  SOA serial updates are implemented in the shared worker; email notifications use the Logic
+  App webhook through that same worker.
 - **Only A / AAAA / CNAME / TXT record types** are supported today; adding a new type
   (e.g. MX, SRV) is a small, well-defined extension (see PROJECT_GUIDE.md §5) but is not
   done yet.

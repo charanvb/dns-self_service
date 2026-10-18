@@ -21,6 +21,11 @@ _CORRELATION_FIELDS = (
     "event_type",
     "error_type",
     "delivery_error",
+    "zone_name",
+    "backup_location",
+    "record_set_count",
+    "micetro_soa_serial_old",
+    "micetro_soa_serial_new",
 )
 
 

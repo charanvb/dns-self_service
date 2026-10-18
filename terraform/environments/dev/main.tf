@@ -161,6 +161,30 @@ resource "google_cloud_run_v2_job" "request_execution_worker" {
           value = var.notification_cloudops_admin_email
         }
         env {
+          name  = "AZURE_TENANT_ID"
+          value = var.azure_tenant_id
+        }
+        env {
+          name  = "AZURE_MANAGED_IDENTITY_CLIENT_ID"
+          value = var.azure_managed_identity_client_id
+        }
+        env {
+          name  = "AZURE_DNS_SUBSCRIPTION_ID"
+          value = var.azure_dns_subscription_id
+        }
+        env {
+          name  = "AZURE_STORAGE_ACCOUNT"
+          value = var.azure_storage_account
+        }
+        env {
+          name  = "AZURE_STORAGE_CONTAINER"
+          value = var.azure_storage_container
+        }
+        env {
+          name  = "AZURE_TOKEN_AUDIENCE"
+          value = var.azure_token_audience
+        }
+        env {
           name = "DATABASE_URL"
           value_source {
             secret_key_ref {

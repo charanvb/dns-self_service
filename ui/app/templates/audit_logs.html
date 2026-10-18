@@ -94,7 +94,7 @@ async function loadAuditLogs() {
       <td>${new Date(log.created_at).toLocaleString()}</td>
       <td>${escapeHtml(log.action)}</td>
       <td>${escapeHtml(log.entity_type)}${log.entity_id ? " #" + escapeHtml(log.entity_id) : ""}</td>
-      <td>${log.request_id ? `<a href="/requests/${log.request_id}">#${log.request_id}</a>` : "—"}</td>
+      <td>${log.request_id ? `<a href="/requests/${log.request_id}">${escapeHtml(log.request_reference || String(log.request_id))}</a>` : "—"}</td>
       <td>${escapeHtml(log.display_name || log.username || "system")}</td>
       <td><button class="details-toggle" data-id="${log.id}">Details</button></td>
     </tr>

@@ -22,21 +22,21 @@ def upgrade() -> None:
     op.add_column("dns_requests", sa.Column("public_reference", sa.String(16), nullable=True))
     op.execute(
         "WITH numbered AS ("
-        "  SELECT id, (created_at AT TIME ZONE 'UTC')::date AS request_date, "
+        "  SELECT id, (created_at AT TIME ZONE 'Asia/Kolkata')::date AS request_date, "
         "         ROW_NUMBER() OVER ("
-        "           PARTITION BY (created_at AT TIME ZONE 'UTC')::date ORDER BY id"
+        "           PARTITION BY (created_at AT TIME ZONE 'Asia/Kolkata')::date ORDER BY id"
         "         ) AS day_number "
         "  FROM dns_requests"
         ") "
         "UPDATE dns_requests AS request "
-        "SET public_reference = 'DNS' || TO_CHAR(request.created_at AT TIME ZONE 'UTC', 'DDMMYY') "
+        "SET public_reference = 'DNS' || TO_CHAR(request.created_at AT TIME ZONE 'Asia/Kolkata', 'DDMMYY') "
         "  || LPAD(numbered.day_number::text, 2, '0') "
         "FROM numbered WHERE numbered.id = request.id"
     )
     op.execute(
         "INSERT INTO dns_request_reference_counters (request_date, last_number) "
-        "SELECT (created_at AT TIME ZONE 'UTC')::date, COUNT(*)::integer "
-        "FROM dns_requests GROUP BY (created_at AT TIME ZONE 'UTC')::date"
+        "SELECT (created_at AT TIME ZONE 'Asia/Kolkata')::date, COUNT(*)::integer "
+        "FROM dns_requests GROUP BY (created_at AT TIME ZONE 'Asia/Kolkata')::date"
     )
     op.alter_column("dns_requests", "public_reference", nullable=False)
     op.create_unique_constraint(

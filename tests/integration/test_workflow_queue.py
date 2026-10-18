@@ -10,11 +10,12 @@ from sqlalchemy import create_engine, func, select, update
 from sqlalchemy.orm import sessionmaker
 
 from shared.database.base import Base
-from shared.models.execution import AuditLog
+from shared.models.execution import AuditLog, DnsZoneBackup
 from shared.models import (
     ApprovalRequest,
     DnsRequest,
     DnsRequestItem,
+    DnsRequestReferenceCounter,
     DnsZone,
     NotificationOutbox,
     SystemConfig,
@@ -42,6 +43,8 @@ from shared.observability.audit import install_audit_log_export
 from shared.workflows.execution import _process_claim
 from shared.workflows.notifications import send_pending_notifications
 from shared.workflows.references import allocate_request_reference
+from shared.workflows.azure_backup import AzureZoneBackupResult
+from shared.workflows.zone_backup import ensure_request_zone_backup
 
 
 @pytest.fixture
@@ -365,6 +368,19 @@ def test_public_request_references_use_a_daily_two_digit_counter(session_factory
     assert second == f"{first[:-2]}02"
 
 
+def test_public_request_reference_stops_after_99_per_day(session_factory):
+    with session_factory.begin() as session:
+        session.add(
+            DnsRequestReferenceCounter(
+                request_date=datetime.now(timezone(timedelta(hours=5, minutes=30))).date(),
+                last_number=99,
+            )
+        )
+        session.flush()
+        with pytest.raises(RuntimeError, match="Daily DNS request reference limit"):
+            allocate_request_reference(session)
+
+
 def test_enqueue_is_idempotent_per_request_item(session_factory):
     request_id, item_ids = _seed_request(session_factory, [("api.example.com", "A")])
     with session_factory.begin() as session:
@@ -483,8 +499,12 @@ def test_worker_executes_claim_and_records_terminal_state(session_factory):
     provider = MagicMock()
     provider.find_records_by_name.return_value = []
 
-    with patch("shared.workflows.execution.MicetroProvider", return_value=provider):
+    with (
+        patch("shared.workflows.execution.MicetroProvider", return_value=provider),
+        patch("shared.workflows.execution.ensure_request_zone_backup") as ensure_backup,
+    ):
         _process_claim(claim, session_factory)
+    ensure_backup.assert_called_once()
 
     provider.create_record.assert_called_once()
     with session_factory() as session:
@@ -498,6 +518,29 @@ def test_worker_executes_claim_and_records_terminal_state(session_factory):
         assert item.status == "SUCCEEDED"
         assert outbox.status == "COMPLETED"
         assert len(attempts) == 1 and attempts[0].status == "SUCCEEDED"
+
+
+def test_backup_failure_prevents_dns_mutation(session_factory):
+    request_id, item_ids = _seed_request(session_factory, [("api.example.com", "A")])
+    claim = claim_next_work(session_factory, "worker-a")
+    provider = MagicMock()
+
+    with (
+        patch("shared.workflows.execution.MicetroProvider", return_value=provider),
+        patch(
+            "shared.workflows.execution.ensure_request_zone_backup",
+            side_effect=RuntimeError("Azure snapshot failed"),
+        ),
+    ):
+        _process_claim(claim, session_factory)
+
+    provider.create_record.assert_not_called()
+    with session_factory() as session:
+        request = session.get(DnsRequest, request_id)
+        item = session.get(DnsRequestItem, item_ids[0])
+        assert request.status == "FAILED"
+        assert item.status == "FAILED"
+        assert item.error_message == "Azure snapshot failed"
 
 
 def test_provider_success_then_worker_crash_does_not_repeat_create(session_factory):
@@ -542,8 +585,59 @@ def test_provider_success_then_worker_crash_does_not_repeat_create(session_facto
 
     second_claim = claim_next_work(session_factory, "worker-b")
     assert second_claim is not None
-    with patch("shared.workflows.execution.MicetroProvider", return_value=provider):
+    with (
+        patch("shared.workflows.execution.MicetroProvider", return_value=provider),
+        patch("shared.workflows.execution.ensure_request_zone_backup"),
+    ):
         _process_claim(second_claim, session_factory)
+
+
+def test_zone_backup_and_soa_update_are_done_once_per_request(session_factory):
+    request_id, _ = _seed_request(session_factory, [])
+    with session_factory() as session:
+        request = session.get(DnsRequest, request_id)
+        zone = session.get(DnsZone, request.zone_id)
+
+    provider = MagicMock()
+    backup_result = AzureZoneBackupResult(
+        blob_url="https://backup.blob.core.windows.net/dnsexport/example.json",
+        record_set_count=12,
+        filename="example.json",
+    )
+    with (
+        patch("shared.workflows.zone_backup.backup_azure_zone", return_value=backup_result) as backup,
+        patch(
+            "shared.workflows.zone_backup.update_micetro_soa_serial",
+            return_value=("2026101800", "2026101900", "dnsRecords/soa"),
+        ) as update_soa,
+    ):
+        location = ensure_request_zone_backup(session_factory, request_id, zone, provider)
+        second_location = ensure_request_zone_backup(session_factory, request_id, zone, provider)
+
+    assert location == backup_result.blob_url
+    assert second_location == location
+    backup.assert_called_once_with(zone.zone_name, request.public_reference)
+    update_soa.assert_called_once_with(provider, zone)
+    with session_factory() as session:
+        rows = session.scalars(select(DnsZoneBackup).where(DnsZoneBackup.request_id == request_id)).all()
+        assert len(rows) == 1
+        assert rows[0].status == "COMPLETED"
+        assert rows[0].backup_location == backup_result.blob_url
+        backup_audit = session.scalar(
+            select(AuditLog).where(
+                AuditLog.request_id == request_id,
+                AuditLog.action == "BACKUP_AZURE_ZONE",
+            )
+        )
+        soa_audit = session.scalar(
+            select(AuditLog).where(
+                AuditLog.request_id == request_id,
+                AuditLog.action == "UPDATE_SOA_SERIAL",
+            )
+        )
+        assert backup_audit is not None
+        assert soa_audit.old_value == {"serial": "2026101800"}
+        assert soa_audit.new_value == {"serial": "2026101900"}
 
     assert provider.create_record.call_count == 1
     with session_factory() as session:

@@ -97,6 +97,7 @@ class AuditLogOut(BaseModel):
     entity_type: str
     entity_id: str | None
     request_id: int | None
+    request_reference: str | None
     user_id: int | None
     username: str | None
     display_name: str | None

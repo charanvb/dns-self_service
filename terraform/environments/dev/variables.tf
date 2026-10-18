@@ -35,6 +35,36 @@ variable "notification_cloudops_admin_email" {
   default = "balakrishnach.vanka@hcltech.com"
 }
 
+variable "azure_tenant_id" {
+  type    = string
+  default = "f66fae02-5d36-495b-bfe0-78a6ff9f8e6e"
+}
+
+variable "azure_managed_identity_client_id" {
+  type    = string
+  default = "c93e6487-7795-456e-9620-01676b93b311"
+}
+
+variable "azure_dns_subscription_id" {
+  type    = string
+  default = "f5f0e79d-d6ab-43e4-b08c-60f2a53fd8be"
+}
+
+variable "azure_storage_account" {
+  type    = string
+  default = "bnlwestgunileverfs01123"
+}
+
+variable "azure_storage_container" {
+  type    = string
+  default = "dnsexport"
+}
+
+variable "azure_token_audience" {
+  type    = string
+  default = "api://AzureADTokenExchange"
+}
+
 # Secrets whose containers already exist (created manually via Console) and
 # must be imported into state before the first `terraform apply` — see README.
 # Remaining secrets are declared here too; Terraform creates their containers.

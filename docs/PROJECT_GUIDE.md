@@ -119,13 +119,15 @@ Key files for each step:
 - **execution_logs** — one row per attempted Micetro API call (supports retries).
 - **workflow_outbox / workflow_attempts / workflow_conflict_locks** — durable per-item work,
   attempt IDs, expiring leases, fencing tokens, and record/global conflict locks. The schema
-  and worker are deployed; request/approval routes still use inline execution until cutover.
+  is deployed; request/approval routes enqueue work for the shared worker.
+- **dns_zone_backups** — one pre-write Azure DNS JSON snapshot per request, uploaded to the
+  configured Blob container; the worker then increments and verifies the Micetro SOA serial
+  before applying the requested Micetro record change.
 - **audit_logs** — append-only who/when/what/why trail for every sensitive action
   (execution, approval, admin change).
 - Committed audit rows are also emitted to Cloud Logging as structured JSON with request,
   operation, and attempt identifiers. DNS values and secrets are not copied into these logs.
-- **dns_sync_state / dns_zone_backups** — bookkeeping for the inventory sync job and the
-  (currently deferred) Azure Automation backup-before-write step.
+- **dns_sync_state** — bookkeeping for inventory synchronization.
 - **system_config** — small key/value table for admin-tunable settings (currently just the
   rate limit).
 

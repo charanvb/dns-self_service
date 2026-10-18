@@ -44,7 +44,8 @@ flowchart TB
 - Shared background worker:
   - Path: `shared/worker.py` dispatches queue and inventory-sync modes from one Cloud Run Job
   - Manual execution uses `python -m shared.worker --mode queue`; this processes queued DNS
-    work and sends pending Logic App notifications
+    work, takes a pre-write Azure DNS snapshot to Blob, increments the Micetro SOA serial,
+    applies the requested Micetro change, and sends pending Logic App notifications
   - Cloud Scheduler calls the same Job every six hours with an inventory-sync argument override
   - DNS request scheduling is disabled; operators run the Job manually when ready
   - PostgreSQL stores DNS work items, attempts/leases/fencing tokens, conflict locks and

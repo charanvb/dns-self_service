@@ -4,6 +4,11 @@ pydantic==2.10.2
 bcrypt==4.2.1
 pyjwt==2.10.1
 requests==2.32.3
+google-auth==2.62.0
+azure-identity==1.26.0
+azure-mgmt-dns==9.0.0
+azure-mgmt-resource==26.0.0
+azure-storage-blob==12.31.0
 sqlalchemy==2.0.36
 alembic==1.14.0
 psycopg2-binary==2.9.10

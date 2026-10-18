@@ -13,6 +13,7 @@ from shared.database.session import get_session
 from shared.models.auth import ROLE_ZONE_ADMIN, Role, User, UserRole
 from shared.models.execution import AuditLog
 from shared.models.policies import DnsPolicy, PolicyRule
+from shared.models.requests import DnsRequest
 from shared.models.system import SystemConfig
 from shared.models.zones import DnsZone, ZoneAdmin
 from shared.policy.rate_limit import DEFAULT_RATE_LIMIT, RATE_LIMIT_CONFIG_KEY
@@ -539,7 +540,11 @@ def list_audit_logs(
     _user: CurrentUser = Depends(require_roles("CLOUDOPS_ADMIN")),
 ):
     """Read-only, append-only audit trail — who/when/what/why for sensitive actions."""
-    query = select(AuditLog, User.username, User.display_name).outerjoin(User, User.id == AuditLog.user_id)
+    query = (
+        select(AuditLog, User.username, User.display_name, DnsRequest.public_reference)
+        .outerjoin(User, User.id == AuditLog.user_id)
+        .outerjoin(DnsRequest, DnsRequest.id == AuditLog.request_id)
+    )
     if action:
         query = query.where(AuditLog.action.ilike(f"%{action}%"))
     if entity_type:
@@ -562,10 +567,11 @@ def list_audit_logs(
     items = [
         AuditLogOut(
             id=log.id, created_at=log.created_at, action=log.action, entity_type=log.entity_type,
-            entity_id=log.entity_id, request_id=log.request_id, user_id=log.user_id,
+            entity_id=log.entity_id, request_id=log.request_id, request_reference=request_reference,
+            user_id=log.user_id,
             username=username_, display_name=display_name_,
             old_value=log.old_value, new_value=log.new_value, extra=log.extra,
         )
-        for log, username_, display_name_ in rows
+        for log, username_, display_name_, request_reference in rows
     ]
     return AuditLogPageOut(items=items, total=total or 0)

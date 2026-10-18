@@ -21,6 +21,11 @@ def test_cloud_json_formatter_includes_safe_workflow_correlation_fields():
     record.event_type = "REQUEST_SUBMITTED"
     record.error_type = "HTTPError"
     record.delivery_error = "Logic App returned HTTP 400."
+    record.zone_name = "example.com"
+    record.backup_location = "https://storage.example/container/backup.json"
+    record.record_set_count = 12
+    record.micetro_soa_serial_old = "2026101800"
+    record.micetro_soa_serial_new = "2026101900"
 
     entry = json.loads(CloudJsonFormatter().format(record))
 
@@ -33,3 +38,8 @@ def test_cloud_json_formatter_includes_safe_workflow_correlation_fields():
     assert entry["event_type"] == "REQUEST_SUBMITTED"
     assert entry["error_type"] == "HTTPError"
     assert entry["delivery_error"] == "Logic App returned HTTP 400."
+    assert entry["zone_name"] == "example.com"
+    assert entry["backup_location"].endswith("backup.json")
+    assert entry["record_set_count"] == 12
+    assert entry["micetro_soa_serial_old"] == "2026101800"
+    assert entry["micetro_soa_serial_new"] == "2026101900"

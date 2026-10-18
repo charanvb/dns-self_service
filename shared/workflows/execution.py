@@ -21,6 +21,7 @@ from shared.workflows.queue import (
     finish_work_attempt,
     renew_work_lease,
 )
+from shared.workflows.zone_backup import ensure_request_zone_backup
 
 logger = logging.getLogger("workflow.execution")
 
@@ -134,6 +135,7 @@ def _process_claim(claim: WorkflowClaim, session_factory: sessionmaker | None = 
         else:
             zone, item = context
             provider = MicetroProvider()
+            ensure_request_zone_backup(session_factory, claim.request_id, zone, provider)
             if claim.attempt_number > 1:
                 retry_status, retry_message = _retry_preflight(provider, zone, item)
                 if retry_status:
