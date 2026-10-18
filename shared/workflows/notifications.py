@@ -266,6 +266,7 @@ def send_pending_notifications(
                 "state": next_status,
                 "event_type": notification.event_type,
                 "error_type": error_type,
+                "delivery_error": error,
             },
         )
 

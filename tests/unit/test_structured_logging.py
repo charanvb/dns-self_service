@@ -18,6 +18,9 @@ def test_cloud_json_formatter_includes_safe_workflow_correlation_fields():
     record.operation_id = 450
     record.attempt_id = "attempt-1"
     record.state = "PROCESSING"
+    record.event_type = "REQUEST_SUBMITTED"
+    record.error_type = "HTTPError"
+    record.delivery_error = "Logic App returned HTTP 400."
 
     entry = json.loads(CloudJsonFormatter().format(record))
 
@@ -27,3 +30,6 @@ def test_cloud_json_formatter_includes_safe_workflow_correlation_fields():
     assert entry["operation_id"] == 450
     assert entry["attempt_id"] == "attempt-1"
     assert entry["state"] == "PROCESSING"
+    assert entry["event_type"] == "REQUEST_SUBMITTED"
+    assert entry["error_type"] == "HTTPError"
+    assert entry["delivery_error"] == "Logic App returned HTTP 400."

@@ -18,6 +18,9 @@ _CORRELATION_FIELDS = (
     "entity_id",
     "zones_synced",
     "zones_total",
+    "event_type",
+    "error_type",
+    "delivery_error",
 )
 
 
