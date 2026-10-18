@@ -200,8 +200,9 @@ def send_pending_notifications(
             "ToEmail": notification.recipient_email,
             "Subject": notification.subject,
             "Message": notification.message,
-            "Attachments": notification.attachments,
         }
+        if notification.attachments:
+            payload["Attachments"] = notification.attachments
         try:
             response = requests.post(webhook_url, json=payload, timeout=20)
             response.raise_for_status()

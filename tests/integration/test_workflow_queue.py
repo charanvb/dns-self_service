@@ -276,7 +276,6 @@ def test_notification_sender_posts_logic_app_contract_and_marks_sent(session_fac
             "ToEmail": "requestor@unilever.example",
             "Subject": f"DNS request #{request_id} submitted",
             "Message": "Your DNS request was submitted.",
-            "Attachments": [],
         },
         timeout=20,
     )
