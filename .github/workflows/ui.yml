@@ -40,10 +40,14 @@ jobs:
 
       - name: deploy to Cloud Run
         run: |
+          # --iap must be re-asserted on every deploy: gcloud run deploy treats
+          # it as a full revision setting, so omitting it silently disables IAP
+          # (see https://docs.cloud.google.com/run/docs/securing/identity-aware-proxy-cloud-run).
           gcloud run deploy dns-self-service-ui \
             --image=${{ env.IMAGE }}:${{ github.sha }} \
             --region=${{ vars.GCP_REGION }} \
-            --project=${{ vars.GCP_PROJECT_ID }}
+            --project=${{ vars.GCP_PROJECT_ID }} \
+            --iap
 
       - name: update worker Job image
         run: |

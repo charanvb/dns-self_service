@@ -53,9 +53,9 @@ resource "google_cloud_run_v2_service" "this" {
     ignore_changes = [
       client,
       client_version,
-      # IAP is enabled via Console (Security tab) and stored as a service
-      # annotation — not declared here, so without this Terraform would
-      # strip it back out on every apply.
+      # IAP is enabled via `gcloud run deploy --iap` (see .github/workflows/ui.yml)
+      # and stored as a service annotation — not declared here, so without this
+      # Terraform would strip it back out on every apply.
       annotations,
       template[0].containers[0].image,
     ]
@@ -63,6 +63,6 @@ resource "google_cloud_run_v2_service" "this" {
 }
 
 # No Terraform-managed public/allUsers invoker binding — org policy
-# (Domain Restricted Sharing) blocks it. Access is via Identity-Aware Proxy,
-# enabled once through the Console (Cloud Run service -> Security tab),
-# which grants the IAP service agent run.invoker automatically.
+# (Domain Restricted Sharing) blocks it. Access is via Identity-Aware Proxy;
+# `gcloud run deploy --iap` grants the IAP service agent run.invoker
+# automatically on every deploy (see .github/workflows/ui.yml).

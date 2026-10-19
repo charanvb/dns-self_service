@@ -6,6 +6,7 @@ from threading import Barrier
 from unittest.mock import MagicMock, patch
 
 import pytest
+from fastapi import BackgroundTasks
 from sqlalchemy import create_engine, func, select, update
 from sqlalchemy.orm import sessionmaker
 
@@ -186,8 +187,9 @@ def test_auto_approved_submission_commits_request_and_outbox_together(session_fa
                         )
                     ],
                 ),
-                session,
-                CurrentUser(user_id=user_id, username="auto-user", roles=["CLOUDOPS_ADMIN"]),
+                background_tasks=BackgroundTasks(),
+                db=session,
+                user=CurrentUser(user_id=user_id, username="auto-user", roles=["CLOUDOPS_ADMIN"]),
             )
 
         assert result.status == "READY_TO_EXECUTE"
