@@ -49,8 +49,6 @@ def advance_azure_soa_record(soa_record_set, now: datetime | None = None) -> tup
 def update_azure_soa_serial(
     dns_client, resource_group: str, zone_name: str, now: datetime | None = None
 ) -> tuple[str, str, str]:
-    from azure.core import MatchConditions
-
     soa_set = dns_client.record_sets.get(resource_group, zone_name, "@", "SOA")
     if not soa_set.etag:
         raise RuntimeError("Azure SOA record set has no ETag; refusing an unguarded update")
@@ -61,8 +59,7 @@ def update_azure_soa_serial(
         "@",
         "SOA",
         soa_set,
-        etag=soa_set.etag,
-        match_condition=MatchConditions.IfNotModified,
+        if_match=soa_set.etag,
     )
 
     verified_set = dns_client.record_sets.get(resource_group, zone_name, "@", "SOA")

@@ -84,8 +84,6 @@ def test_azure_soa_update_changes_only_serial():
 
 
 def test_azure_soa_update_uses_etag_and_verifies_readback():
-    from azure.core import MatchConditions
-
     soa_set = MagicMock(etag="etag-before", id="/subscriptions/sub/resourceGroups/qa/soa")
     soa_set.soa_record.serial_number = 2026101800
     verified_set = MagicMock()
@@ -103,6 +101,5 @@ def test_azure_soa_update_uses_etag_and_verifies_readback():
         "@",
         "SOA",
         soa_set,
-        etag="etag-before",
-        match_condition=MatchConditions.IfNotModified,
+        if_match="etag-before",
     )
