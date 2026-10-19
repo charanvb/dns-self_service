@@ -37,10 +37,9 @@ def next_soa_serial(current_serial: str, now: datetime | None = None) -> int:
 
 
 def advance_azure_soa_record(soa_record_set, now: datetime | None = None) -> tuple[str, str]:
-    properties = soa_record_set.properties
-    if properties is None or properties.soa_record is None:
+    soa_record = soa_record_set.soa_record
+    if soa_record is None:
         raise RuntimeError("Azure SOA record set has no SOA properties")
-    soa_record = properties.soa_record
     old_serial = str(soa_record.serial_number)
     new_serial = next_soa_serial(old_serial, now)
     soa_record.serial_number = new_serial
@@ -68,9 +67,8 @@ def update_azure_soa_serial(
 
     verified_set = dns_client.record_sets.get(resource_group, zone_name, "@", "SOA")
     if (
-        verified_set.properties is None
-        or verified_set.properties.soa_record is None
-        or str(verified_set.properties.soa_record.serial_number) != str(new_serial)
+        verified_set.soa_record is None
+        or str(verified_set.soa_record.serial_number) != str(new_serial)
     ):
         raise RuntimeError("Azure SOA serial update could not be verified")
     return old_serial, str(new_serial), soa_set.id

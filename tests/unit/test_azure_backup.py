@@ -63,33 +63,33 @@ def test_next_soa_serial_rejects_non_numeric_current_value():
 
 def test_azure_soa_update_changes_only_serial():
     soa_set = MagicMock()
-    soa_set.properties.soa_record.serial_number = 2026101800
-    soa_set.properties.soa_record.host = "ns1.example.com."
-    soa_set.properties.soa_record.email = "admin.example.com."
-    soa_set.properties.soa_record.refresh_time = 3600
-    soa_set.properties.soa_record.retry_time = 600
-    soa_set.properties.soa_record.expire_time = 604800
-    soa_set.properties.soa_record.minimum_ttl = 300
+    soa_set.soa_record.serial_number = 2026101800
+    soa_set.soa_record.host = "ns1.example.com."
+    soa_set.soa_record.email = "admin.example.com."
+    soa_set.soa_record.refresh_time = 3600
+    soa_set.soa_record.retry_time = 600
+    soa_set.soa_record.expire_time = 604800
+    soa_set.soa_record.minimum_ttl = 300
     now = datetime(2026, 10, 19, tzinfo=timezone.utc)
 
     old_serial, new_serial = advance_azure_soa_record(soa_set, now)
 
     assert (old_serial, new_serial) == ("2026101800", "2026101900")
-    assert soa_set.properties.soa_record.host == "ns1.example.com."
-    assert soa_set.properties.soa_record.email == "admin.example.com."
-    assert soa_set.properties.soa_record.refresh_time == 3600
-    assert soa_set.properties.soa_record.retry_time == 600
-    assert soa_set.properties.soa_record.expire_time == 604800
-    assert soa_set.properties.soa_record.minimum_ttl == 300
+    assert soa_set.soa_record.host == "ns1.example.com."
+    assert soa_set.soa_record.email == "admin.example.com."
+    assert soa_set.soa_record.refresh_time == 3600
+    assert soa_set.soa_record.retry_time == 600
+    assert soa_set.soa_record.expire_time == 604800
+    assert soa_set.soa_record.minimum_ttl == 300
 
 
 def test_azure_soa_update_uses_etag_and_verifies_readback():
     from azure.core import MatchConditions
 
     soa_set = MagicMock(etag="etag-before", id="/subscriptions/sub/resourceGroups/qa/soa")
-    soa_set.properties.soa_record.serial_number = 2026101800
+    soa_set.soa_record.serial_number = 2026101800
     verified_set = MagicMock()
-    verified_set.properties.soa_record.serial_number = 2026101900
+    verified_set.soa_record.serial_number = 2026101900
     dns_client = MagicMock()
     dns_client.record_sets.get.side_effect = [soa_set, verified_set]
     now = datetime(2026, 10, 19, tzinfo=timezone.utc)
