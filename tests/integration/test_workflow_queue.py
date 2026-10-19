@@ -357,6 +357,56 @@ def test_notification_sender_delivers_submission_before_completion(session_facto
     ]
 
 
+def test_submission_notification_run_only_delivers_initial_request_events(session_factory, monkeypatch):
+    request_id, _ = _seed_request(session_factory, [])
+    with session_factory() as session:
+        request = session.get(DnsRequest, request_id)
+        reference = request.public_reference
+    with session_factory.begin() as session:
+        session.add_all(
+            [
+                NotificationOutbox(
+                    request_id=request_id,
+                    idempotency_key=f"request:{request_id}:submitted:requestor",
+                    event_type="REQUEST_SUBMITTED",
+                    recipient_email="requestor@unilever.example",
+                    subject=f"{reference} | Request received",
+                    message="Request received.",
+                    available_at=datetime.now(timezone.utc),
+                ),
+                NotificationOutbox(
+                    request_id=request_id,
+                    idempotency_key=f"request:{request_id}:completed:requestor",
+                    event_type="REQUEST_COMPLETED",
+                    recipient_email="requestor@unilever.example",
+                    subject=f"{reference} | DNS changes completed",
+                    message="Request completed.",
+                    available_at=datetime.now(timezone.utc),
+                ),
+            ]
+        )
+
+    monkeypatch.setenv("LOGIC_APP_WEBHOOK_URL", "https://logic-app.example/trigger")
+    response = MagicMock()
+    with patch("shared.workflows.notifications.requests.post", return_value=response) as post:
+        sent = send_pending_notifications(
+            session_factory,
+            request_id=request_id,
+            event_types=("REQUEST_SUBMITTED", "APPROVAL_REQUIRED"),
+        )
+
+    assert sent == 1
+    post.assert_called_once()
+    assert post.call_args.kwargs["json"]["Subject"] == f"{reference} | Request received"
+    with session_factory() as session:
+        notifications = session.scalars(
+            select(NotificationOutbox)
+            .where(NotificationOutbox.request_id == request_id)
+            .order_by(NotificationOutbox.id)
+        ).all()
+        assert [notification.status for notification in notifications] == ["SENT", "PENDING"]
+
+
 def test_public_request_references_use_a_daily_two_digit_counter(session_factory):
     with session_factory.begin() as session:
         first = allocate_request_reference(session)
@@ -605,26 +655,22 @@ def test_zone_backup_and_soa_update_are_done_once_per_request(session_factory):
         request = session.get(DnsRequest, request_id)
         zone = session.get(DnsZone, request.zone_id)
 
-    provider = MagicMock()
     backup_result = AzureZoneBackupResult(
         blob_url="https://backup.blob.core.windows.net/dnsexport/example.json",
         record_set_count=12,
         filename="example.json",
+        resource_group="qa-dns-rg",
+        soa_record_id="/subscriptions/sub/resourceGroups/qa-dns-rg/providers/Microsoft.Network/dnsZones/example.com/SOA/@",
+        soa_serial_old="2026101800",
+        soa_serial_new="2026101900",
     )
-    with (
-        patch("shared.workflows.zone_backup.backup_azure_zone", return_value=backup_result) as backup,
-        patch(
-            "shared.workflows.zone_backup.update_micetro_soa_serial",
-            return_value=("2026101800", "2026101900", "dnsRecords/soa"),
-        ) as update_soa,
-    ):
-        location = ensure_request_zone_backup(session_factory, request_id, zone, provider)
-        second_location = ensure_request_zone_backup(session_factory, request_id, zone, provider)
+    with patch("shared.workflows.zone_backup.backup_azure_zone", return_value=backup_result) as backup:
+        location = ensure_request_zone_backup(session_factory, request_id, zone)
+        second_location = ensure_request_zone_backup(session_factory, request_id, zone)
 
     assert location == backup_result.blob_url
     assert second_location == location
     backup.assert_called_once_with(zone.zone_name, request.public_reference)
-    update_soa.assert_called_once_with(provider, zone)
     with session_factory() as session:
         rows = session.scalars(select(DnsZoneBackup).where(DnsZoneBackup.request_id == request_id)).all()
         assert len(rows) == 1
@@ -639,10 +685,11 @@ def test_zone_backup_and_soa_update_are_done_once_per_request(session_factory):
         soa_audit = session.scalar(
             select(AuditLog).where(
                 AuditLog.request_id == request_id,
-                AuditLog.action == "UPDATE_SOA_SERIAL",
+                AuditLog.action == "UPDATE_AZURE_SOA_SERIAL",
             )
         )
         assert backup_audit is not None
+        assert soa_audit.entity_id == backup_result.soa_record_id
         assert soa_audit.old_value == {"serial": "2026101800"}
         assert soa_audit.new_value == {"serial": "2026101900"}
 

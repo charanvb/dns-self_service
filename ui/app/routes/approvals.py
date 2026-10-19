@@ -1,5 +1,5 @@
-# ZONE_ADMIN/CLOUDOPS_ADMIN approval queue — approve triggers the Executor
-# immediately; reject stops the request and records why.
+# ZONE_ADMIN/CLOUDOPS_ADMIN approval queue — approve enqueues the request for
+# worker execution; reject stops the request and records why.
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException, status

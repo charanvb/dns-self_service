@@ -9,6 +9,10 @@ class AzureZoneBackupResult:
     blob_url: str
     record_set_count: int
     filename: str
+    resource_group: str
+    soa_record_id: str
+    soa_serial_old: str
+    soa_serial_new: str
 
 
 def normalize_azure_zone_name(zone_name: str) -> str:
@@ -21,42 +25,55 @@ def next_soa_serial(current_serial: str, now: datetime | None = None) -> int:
     today = timestamp.strftime("%Y%m%d")
     serial = str(current_serial).strip()
     if not serial.isdigit():
-        raise ValueError("Micetro SOA serial is not numeric")
+        raise ValueError("Azure SOA serial is not numeric")
 
     if serial[:8] == today:
         suffix = int(serial[8:] or "0") + 1
     else:
         suffix = 0
     if suffix > 99:
-        raise ValueError("Micetro SOA serial has exhausted today's two-digit sequence")
+        raise ValueError("Azure SOA serial has exhausted today's two-digit sequence")
     return int(f"{today}{suffix:02d}")
 
 
-def update_micetro_soa_serial(provider, zone, now: datetime | None = None) -> tuple[str, str, str]:
-    soa_records = provider.find_records_by_name(
-        zone.micetro_ref,
-        fqdn=zone.zone_name,
-        record_type="SOA",
-        zone_name=zone.zone_name,
-    )
-    if len(soa_records) != 1:
-        raise RuntimeError(f"Expected exactly one apex SOA record for zone {zone.zone_name}")
-
-    soa_record = soa_records[0]
-    fields = soa_record.data.split("\t")
-    if len(fields) != 7:
-        raise RuntimeError("Micetro SOA data is not the expected seven-field tab-separated format")
-
-    old_serial = fields[2].strip()
+def advance_azure_soa_record(soa_record_set, now: datetime | None = None) -> tuple[str, str]:
+    properties = soa_record_set.properties
+    if properties is None or properties.soa_record is None:
+        raise RuntimeError("Azure SOA record set has no SOA properties")
+    soa_record = properties.soa_record
+    old_serial = str(soa_record.serial_number)
     new_serial = next_soa_serial(old_serial, now)
-    fields[2] = str(new_serial)
-    provider.modify_record(soa_record.ref, {"data": "\t".join(fields)})
+    soa_record.serial_number = new_serial
+    return old_serial, str(new_serial)
 
-    updated_record = provider.get_record(soa_record.ref, zone_name=zone.zone_name)
-    updated_fields = updated_record.data.split("\t")
-    if len(updated_fields) != 7 or updated_fields[2].strip() != str(new_serial):
-        raise RuntimeError("Micetro SOA serial update could not be verified")
-    return old_serial, str(new_serial), soa_record.ref
+
+def update_azure_soa_serial(
+    dns_client, resource_group: str, zone_name: str, now: datetime | None = None
+) -> tuple[str, str, str]:
+    from azure.core import MatchConditions
+
+    soa_set = dns_client.record_sets.get(resource_group, zone_name, "@", "SOA")
+    if not soa_set.etag:
+        raise RuntimeError("Azure SOA record set has no ETag; refusing an unguarded update")
+    old_serial, new_serial = advance_azure_soa_record(soa_set, now)
+    dns_client.record_sets.update(
+        resource_group,
+        zone_name,
+        "@",
+        "SOA",
+        soa_set,
+        etag=soa_set.etag,
+        match_condition=MatchConditions.IfNotModified,
+    )
+
+    verified_set = dns_client.record_sets.get(resource_group, zone_name, "@", "SOA")
+    if (
+        verified_set.properties is None
+        or verified_set.properties.soa_record is None
+        or str(verified_set.properties.soa_record.serial_number) != str(new_serial)
+    ):
+        raise RuntimeError("Azure SOA serial update could not be verified")
+    return old_serial, str(new_serial), soa_set.id
 
 
 def backup_azure_zone(zone_name: str, public_reference: str) -> AzureZoneBackupResult:
@@ -140,10 +157,19 @@ def backup_azure_zone(zone_name: str, public_reference: str) -> AzureZoneBackupR
             or stored_backup.get("record_set_count") != len(record_sets)
         ):
             raise RuntimeError("Uploaded Azure DNS backup failed content verification")
+        soa_serial_old, soa_serial_new, soa_record_id = update_azure_soa_serial(
+            dns_client,
+            resource_group,
+            zone_name,
+        )
         return AzureZoneBackupResult(
             blob_url=blob_client.url,
             record_set_count=len(record_sets),
             filename=filename,
+            resource_group=resource_group,
+            soa_record_id=soa_record_id,
+            soa_serial_old=soa_serial_old,
+            soa_serial_new=soa_serial_new,
         )
     finally:
         if blob_service is not None:

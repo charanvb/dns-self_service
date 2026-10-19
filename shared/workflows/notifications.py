@@ -238,6 +238,8 @@ def send_pending_notifications(
     session_factory: sessionmaker,
     limit: int = 100,
     lease_seconds: int = 60,
+    request_id: int | None = None,
+    event_types: tuple[str, ...] | None = None,
 ) -> int:
     webhook_url = os.environ.get("LOGIC_APP_WEBHOOK_URL", "").strip()
     if not webhook_url:
@@ -280,6 +282,10 @@ def send_pending_notifications(
                     ~has_earlier_unsent,
                 )
             )
+            if request_id is not None:
+                query = query.where(NotificationOutbox.request_id == request_id)
+            if event_types is not None:
+                query = query.where(NotificationOutbox.event_type.in_(event_types))
             if blocked_requests:
                 query = query.where(NotificationOutbox.request_id.not_in(blocked_requests))
             row = session.scalars(
@@ -387,3 +393,56 @@ def send_pending_notifications(
         extra={"action": "notification.batch_finished", "state": "COMPLETED", "sent_count": sent},
     )
     return sent
+
+
+def trigger_submission_notification_delivery(request_id: int) -> None:
+    run_url = os.environ.get("NOTIFICATION_JOB_RUN_URL", "").strip()
+    if not run_url:
+        logger.warning(
+            "submission notification job is not configured",
+            extra={"request_id": request_id, "action": "notification.job_url_missing", "state": "SKIPPED"},
+        )
+        return
+
+    session = None
+    try:
+        from google.auth import default
+        from google.auth.transport.requests import AuthorizedSession
+
+        credentials, _ = default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
+        session = AuthorizedSession(credentials)
+        response = session.post(
+            run_url,
+            json={
+                "overrides": {
+                    "containerOverrides": [
+                        {
+                            "name": "worker",
+                            "args": [
+                                "-m",
+                                "shared.worker",
+                                "--mode",
+                                "notifications",
+                                "--request-id",
+                                str(request_id),
+                            ],
+                        }
+                    ]
+                }
+            },
+            timeout=10,
+        )
+        response.raise_for_status()
+    except Exception:
+        logger.exception(
+            "submission notification job could not be started",
+            extra={"request_id": request_id, "action": "notification.job_start_failed", "state": "PENDING"},
+        )
+    else:
+        logger.info(
+            "submission notification job started",
+            extra={"request_id": request_id, "action": "notification.job_started", "state": "STARTED"},
+        )
+    finally:
+        if session is not None:
+            session.close()

@@ -135,7 +135,7 @@ def _process_claim(claim: WorkflowClaim, session_factory: sessionmaker | None = 
         else:
             zone, item = context
             provider = MicetroProvider()
-            ensure_request_zone_backup(session_factory, claim.request_id, zone, provider)
+            ensure_request_zone_backup(session_factory, claim.request_id, zone)
             if claim.attempt_number > 1:
                 retry_status, retry_message = _retry_preflight(provider, zone, item)
                 if retry_status:

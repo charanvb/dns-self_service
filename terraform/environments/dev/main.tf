@@ -36,6 +36,7 @@ module "ui_service" {
     { name = "NOTIFICATION_REQUESTOR_EMAIL", value = var.notification_requestor_email },
     { name = "NOTIFICATION_ZONE_ADMIN_EMAIL", value = var.notification_zone_admin_email },
     { name = "NOTIFICATION_CLOUDOPS_ADMIN_EMAIL", value = var.notification_cloudops_admin_email },
+    { name = "NOTIFICATION_JOB_RUN_URL", value = "https://run.googleapis.com/v2/projects/${var.project_id}/locations/${var.region}/jobs/${google_cloud_run_v2_job.request_execution_worker.name}:run" },
   ]
   secret_env_vars = [
     { name = "DATABASE_URL", secret_id = "db-connection-string" },

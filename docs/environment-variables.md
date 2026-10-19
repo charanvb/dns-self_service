@@ -24,16 +24,25 @@ identity needs Reader on the DNS subscription to discover the zone resource grou
 Contributor on the target DNS zone, and Storage Blob Data Contributor on the target storage
 account/container. These Azure role assignments and the federated credential are configured
 outside this GCP Terraform project. Cloud Scheduler starts inventory-sync mode through the Cloud
-Run API using IAM OAuth; DNS queue processing and notification delivery are started manually.
+Run API using IAM OAuth. The UI starts a request-scoped notification-only mode after submission;
+DNS queue processing remains manually started.
 
 Role notification recipients are non-secret Terraform settings: requestors and zone admins use
 the Unilever address; CloudOps admins use the HCL address. These temporary role-level destinations
-can be replaced with each user's SSO email later. The UI stores notification events in PostgreSQL;
-only the worker can read the Logic App webhook secret.
+can be replaced with each user's SSO email later. The UI stores notification events in PostgreSQL
+and starts the worker; only the worker mounts the Logic App webhook URL as an environment variable.
+The UI and worker currently share a service account, however, so Secret Manager IAM does not
+isolate the webhook secret from the UI identity. Use separate runtime service accounts before
+treating this as a strict security boundary.
+
+After a request is committed, the portal starts a notification-only worker run to deliver the
+request-received and approval-required emails without waiting for DNS execution. The webhook URL
+remains available only to the worker. If the run cannot be started, the outbox keeps those messages
+pending for the next queue worker run.
 
 Before a queued DNS change, the worker exports the Azure zone and record sets to a timestamped
-JSON blob. It then updates and verifies the SOA serial in Micetro before writing the requested
-record. If the backup or SOA update fails, the requested record change is not applied.
+JSON blob. It then updates and verifies the Azure DNS SOA serial before writing the requested
+record to Micetro. If the backup or Azure SOA update fails, the requested record change is not applied.
 
 ## Local test users (Phase 3 — local auth only, replaced by CIH/SSO later)
 

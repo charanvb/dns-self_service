@@ -144,9 +144,10 @@ flowchart TB
 ```
 
 - **UI** — Python/FastAPI service (server-rendered Jinja2 pages + JSON API), protected by IAP.
-- **Background work** — one Cloud Run Job has queue and inventory-sync modes. The six-hour
-  inventory Scheduler invokes the same Job with a mode override; DNS execution and queued email
-  notifications run when an operator manually starts the Job.
+- **Background work** — one Cloud Run Job has queue, inventory-sync, and request-scoped
+  notifications modes. The portal starts the notifications mode after a request is committed;
+  the six-hour inventory Scheduler invokes inventory-sync, while DNS execution and completion
+  emails run when an operator manually starts queue mode.
 - **Database** — PostgreSQL, hosted on Azure (existing infrastructure), reached from GCP via
   private VPC egress. Stores workflow state, users/roles, policy config, and the audit log —
   **not** DNS record data itself.
@@ -166,9 +167,9 @@ flowchart TB
 - **SSO / enterprise identity integration** — current auth is local username+password
   (bcrypt + JWT session cookie); roles are seeded manually. Designed to be swapped for
   SSO/CIH later without touching the authorization logic.
-- **Azure Automation runbook backup** — deferred. Azure DNS zone snapshots to Blob and Micetro
-  SOA serial updates are implemented in the shared worker; email notifications use the Logic
-  App webhook through that same worker.
+- **Azure Automation runbook backup** — deferred. Azure DNS zone snapshots to Blob and Azure
+  SOA serial updates are implemented in the shared worker; the worker sends request-received
+  and execution-status emails through the Logic App webhook.
 - **Only A / AAAA / CNAME / TXT record types** are supported today; adding a new type
   (e.g. MX, SRV) is a small, well-defined extension (see PROJECT_GUIDE.md §5) but is not
   done yet.

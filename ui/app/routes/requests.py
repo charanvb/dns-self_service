@@ -1,7 +1,7 @@
 # Core request-creation/listing API — validates each item (FQDN/TTL/record-type
 # rules + policy engine + rate limit), persists the request, then either marks it
 # ready for the Executor or routes it to approval.
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -17,7 +17,7 @@ from shared.policy.rate_limit import RateLimitExceeded, check_request_rate_limit
 from shared.validation.common import ValidationError, validate_fqdn, validate_ttl
 from shared.validation.registry import SUPPORTED_RECORD_TYPES, validate_record_value
 from shared.workflows.references import allocate_request_reference
-from shared.workflows.notifications import enqueue_submission_notifications
+from shared.workflows.notifications import enqueue_submission_notifications, trigger_submission_notification_delivery
 from shared.workflows.queue import enqueue_request_items
 
 from ui.app.schemas import CreateRequestIn, RequestItemOut, RequestOut
@@ -38,6 +38,7 @@ def _is_spf_value(text: str) -> bool:
 @router.post("", response_model=RequestOut, status_code=status.HTTP_201_CREATED)
 def create_request(
     body: CreateRequestIn,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_session),
     user: CurrentUser = Depends(get_current_user),
 ):
@@ -269,6 +270,7 @@ def create_request(
     db.refresh(request_row)
     for row in item_rows:
         db.refresh(row)
+    background_tasks.add_task(trigger_submission_notification_delivery, request_row.id)
 
     logger.info(
         "DNS request accepted",

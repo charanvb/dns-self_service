@@ -18,6 +18,7 @@ flowchart TB
   User[Portal User] -->|IAP| UI[FastAPI UI service on Cloud Run]
   Scheduler[Cloud Scheduler] -->|OAuth via IAM, every 6 hours| RunAPI[Cloud Run Jobs API]
   RunAPI --> Worker[Inventory-sync Cloud Run Job\n(same image, worker command)]
+  UI -->|IAM-authenticated notification-only run| RunAPI
 
     UI --> DB[(Azure PostgreSQL)]
     UI --> MIC[(Micetro REST API)]
@@ -28,8 +29,7 @@ flowchart TB
   GH --> UI
   GH --> Worker
 
-    UI --> SM[Google Secret Manager]
-  Worker --> SM
+    Worker --> SM[Google Secret Manager]
 ```
 
 ## 3. Runtime Components
@@ -43,8 +43,10 @@ flowchart TB
 
 - Shared background worker:
   - Path: `shared/worker.py` dispatches queue and inventory-sync modes from one Cloud Run Job
+  - The UI triggers a request-scoped notifications mode after request submission; the worker sends
+    request-received and approval-required emails, while queue execution sends completion/status emails
   - Manual execution uses `python -m shared.worker --mode queue`; this processes queued DNS
-    work, takes a pre-write Azure DNS snapshot to Blob, increments the Micetro SOA serial,
+    work, takes a pre-write Azure DNS snapshot to Blob, increments and verifies Azure SOA,
     applies the requested Micetro change, and sends pending Logic App notifications
   - Cloud Scheduler calls the same Job every six hours with an inventory-sync argument override
   - DNS request scheduling is disabled; operators run the Job manually when ready
@@ -163,29 +165,39 @@ sequenceDiagram
     participant UI as Portal API
     participant DB as PostgreSQL
     participant M as Micetro
+  participant W as Cloud Run Worker Job
+  participant AZ as Azure DNS and Blob
+  participant LA as Logic App
     participant A as Zone Admin
 
     R->>UI: Submit request (create/modify/delete)
     UI->>DB: Rate limit + request persist
     UI->>M: Live lookup for duplicate/conflict checks
     UI->>UI: Record-type validation + policy evaluation
+    UI->>DB: Commit request, work outbox, and notification outbox
+    UI-->>R: Request accepted
+    UI->>W: Start targeted notification-only run after response
+    W->>DB: Claim request-received/approval event
+    W->>LA: Send request-received email
 
     alt Approval required
         UI->>DB: status=PENDING_APPROVAL + create approval request
         A->>UI: Approve or reject
-        UI->>DB: Persist approval action + audit entry
+      UI->>DB: Persist approval action + audit entry; queue work
     else Auto-approved
         UI->>DB: status=READY_TO_EXECUTE
     end
 
-    UI->>M: Execute DNS action via provider/executor
-    UI->>DB: Write execution_logs + request/item status
-    UI->>DB: Write audit_logs
-    UI-->>R: Final status (COMPLETED/FAILED/PARTIAL_FAILURE)
+    W->>DB: Claim DNS work (manual queue-mode run)
+    W->>AZ: Snapshot zone and record sets to Blob
+    W->>AZ: Increment and verify Azure SOA serial
+    W->>M: Execute DNS action via provider/executor
+    W->>DB: Write execution_logs, request/item status, audit, and result event
+    W->>LA: Send completion/failure email
 ```
 
 Key behavior:
-- Validation and policy checks happen before execution.
+- Validation and policy checks happen before execution; DNS work is asynchronous and worker-driven.
 - Modify/Delete actions use fresh Micetro state checks to prevent stale updates.
 - Every sensitive action is audit logged.
 

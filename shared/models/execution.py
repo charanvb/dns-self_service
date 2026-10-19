@@ -73,7 +73,7 @@ class DnsSyncState(Base):
 
 
 class DnsZoneBackup(Base):
-    """Tracks the Azure DNS snapshot and Micetro SOA update required before writes."""
+    """Tracks the Azure DNS snapshot and SOA update required before Micetro writes."""
 
     __tablename__ = "dns_zone_backups"
     __table_args__ = (

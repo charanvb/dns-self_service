@@ -8,7 +8,7 @@ from sqlalchemy.orm import sessionmaker
 
 from shared.models.execution import AuditLog, DnsZoneBackup
 from shared.models.requests import DnsRequest
-from shared.workflows.azure_backup import backup_azure_zone, update_micetro_soa_serial
+from shared.workflows.azure_backup import backup_azure_zone
 
 logger = logging.getLogger("workflow.zone_backup")
 
@@ -22,7 +22,6 @@ def ensure_request_zone_backup(
     session_factory: sessionmaker,
     request_id: int,
     zone,
-    provider,
 ) -> str:
     engine = session_factory.kw.get("bind")
     if engine is None:
@@ -30,9 +29,6 @@ def ensure_request_zone_backup(
 
     backup_result = None
     backup_id = None
-    old_serial = None
-    new_serial = None
-    soa_record_ref = None
     correlation_id = str(uuid4())
     lock_key = _zone_lock_key(zone.micetro_ref)
 
@@ -79,7 +75,6 @@ def ensure_request_zone_backup(
 
             try:
                 backup_result = backup_azure_zone(zone.zone_name, public_reference)
-                old_serial, new_serial, soa_record_ref = update_micetro_soa_serial(provider, zone)
             except Exception as exc:
                 with session_factory.begin() as session:
                     backup = session.get(DnsZoneBackup, backup_id)
@@ -123,31 +118,21 @@ def ensure_request_zone_backup(
                             "zone_name": zone.zone_name,
                             "backup_location": backup_result.blob_url,
                             "record_set_count": backup_result.record_set_count,
-                            "micetro_soa_serial_old": old_serial,
-                            "micetro_soa_serial_new": new_serial,
+                            "azure_resource_group": backup_result.resource_group,
+                            "azure_soa_serial_old": backup_result.soa_serial_old,
+                            "azure_soa_serial_new": backup_result.soa_serial_new,
                         },
                     )
                 )
                 session.add(
                     AuditLog(
                         request_id=request_id,
-                        action="UPDATE_SOA_SERIAL",
-                        entity_type="dns_record",
-                        entity_id=soa_record_ref,
-                        old_value={"serial": old_serial},
-                        new_value={"serial": new_serial},
-                        extra={"zone_name": zone.zone_name, "provider": "micetro"},
-                    )
-                )
-                session.add(
-                    AuditLog(
-                        request_id=request_id,
-                        action="UPDATE_SOA_SERIAL",
-                        entity_type="dns_record",
-                        entity_id=soa_record_ref,
-                        old_value={"serial": old_serial},
-                        new_value={"serial": new_serial},
-                        extra={"zone_name": zone.zone_name, "provider": "micetro"},
+                        action="UPDATE_AZURE_SOA_SERIAL",
+                        entity_type="azure_dns_record",
+                        entity_id=backup_result.soa_record_id,
+                        old_value={"serial": backup_result.soa_serial_old},
+                        new_value={"serial": backup_result.soa_serial_new},
+                        extra={"zone_name": zone.zone_name, "resource_group": backup_result.resource_group},
                     )
                 )
 
@@ -161,8 +146,9 @@ def ensure_request_zone_backup(
                     "provider": "azure_dns",
                     "backup_location": backup_result.blob_url,
                     "record_set_count": backup_result.record_set_count,
-                    "micetro_soa_serial_old": old_serial,
-                    "micetro_soa_serial_new": new_serial,
+                    "azure_resource_group": backup_result.resource_group,
+                    "azure_soa_serial_old": backup_result.soa_serial_old,
+                    "azure_soa_serial_new": backup_result.soa_serial_new,
                 },
             )
             return backup_result.blob_url

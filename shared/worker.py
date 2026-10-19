@@ -13,8 +13,28 @@ logger = logging.getLogger("shared.worker")
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--mode", choices=("inventory-sync", "queue"), default="inventory-sync")
+    parser.add_argument("--mode", choices=("inventory-sync", "queue", "notifications"), default="inventory-sync")
+    parser.add_argument("--request-id", type=int)
     arguments = parser.parse_args()
+
+    if arguments.mode == "notifications":
+        if arguments.request_id is None:
+            parser.error("--request-id is required in notifications mode")
+        notifications_sent = send_pending_notifications(
+            get_session_factory(),
+            request_id=arguments.request_id,
+            event_types=("REQUEST_SUBMITTED", "APPROVAL_REQUIRED"),
+        )
+        logger.info(
+            "submission notification batch completed",
+            extra={
+                "request_id": arguments.request_id,
+                "action": "notification.submission_batch_completed",
+                "state": "COMPLETED",
+                "notification_count": notifications_sent,
+            },
+        )
+        return 0
 
     if arguments.mode == "queue":
         from shared.workflows.execution import run_queue_batch

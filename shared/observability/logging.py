@@ -26,6 +26,9 @@ _CORRELATION_FIELDS = (
     "record_set_count",
     "micetro_soa_serial_old",
     "micetro_soa_serial_new",
+    "azure_resource_group",
+    "azure_soa_serial_old",
+    "azure_soa_serial_new",
 )
 
 

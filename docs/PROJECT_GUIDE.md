@@ -11,10 +11,10 @@ design/demo document, see [DESIGN_AND_DEMO.md](DESIGN_AND_DEMO.md).
 Today, DNS changes (A/AAAA/CNAME/TXT records) in Micetro are made directly by whoever has
 Micetro access — no consistent approval trail, no record-type guardrails, no rate limiting.
 This platform puts a self-service web portal in front of Micetro: a **requestor** picks a
-zone and record, fills a form, and submits; depending on zone/policy settings the change
-either executes immediately or goes to a **zone admin** for approval first; every execution
-attempt and every admin action is written to an **append-only audit log**. The DNS data
-itself still lives in Micetro — this system never replaces it, only adds a safe workflow
+zone and record, fills a form, and submits; depending on zone/policy settings the request is
+queued for execution or first goes to a **zone admin** for approval. A background worker applies
+approved changes, and every execution attempt and admin action is written to an **append-only
+audit log**. The DNS data itself still lives in Micetro — this system adds a governed workflow
 and guardrails in front of it.
 
 ---
@@ -55,9 +55,10 @@ docs/                  This guide + environment variable reference
 
 **Golden rule:** the UI service and one background Cloud Run Job share a Docker image.
 Domain/workflow logic goes in `shared/`; FastAPI routes, templates and schemas go in `ui/`.
-The UI validates live Micetro data and writes requests/outbox records; the Job handles DNS
-execution, notification delivery and inventory sync. DNS execution is manual until its
-Scheduler is deliberately enabled.
+The UI validates live Micetro data and commits requests plus outbox records. After the response,
+it starts a request-scoped notification-only Job run; the Job sends the received/approval email
+without exposing the webhook secret to the UI. DNS execution remains a separate, manually started
+Job mode, and inventory sync is scheduled every six hours.
 
 ---
 
@@ -69,6 +70,8 @@ sequenceDiagram
     participant UI as UI (Cloud Run, FastAPI)
     participant DB as Postgres (Azure)
     participant M as Micetro API
+    participant W as Worker (Cloud Run Job)
+    participant L as Logic App
     participant ZA as Zone Admin
 
     U->>UI: POST /api/requests (zone + record items)
@@ -76,16 +79,22 @@ sequenceDiagram
     UI->>M: live record search / duplicate & SPF checks (shared/micetro/provider.py)
     UI->>UI: per-record-type validation (shared/validation/*)
     UI->>DB: policy evaluation (shared/policy/engine.py)
+    UI->>DB: commit request + work/notification outbox rows
+    UI-->>U: request accepted
+    UI->>W: start request-scoped notification-only run
+    W->>DB: claim received/approval notification events
+    W->>L: deliver request-received email
     alt zone or policy requires approval
         UI->>DB: status = PENDING_APPROVAL, create ApprovalRequest
         ZA->>UI: GET /api/approvals, review
         ZA->>UI: POST /api/approvals/{id}/approve
-        UI->>DB: status = READY_TO_EXECUTE
+        UI->>DB: status = READY_TO_EXECUTE; work already queued
     end
-    UI->>UI: trigger_execution() (shared/executor/engine.py)
-    UI->>M: create/modify/delete the DNS record
-    UI->>DB: write ExecutionLog + AuditLog rows
-    UI-->>U: request status (COMPLETED / FAILED / PARTIAL_FAILURE)
+    W->>DB: claim queued DNS item (manual queue-mode run)
+    W->>W: snapshot Azure zone; increment and verify Azure SOA serial
+    W->>M: create/modify/delete requested DNS record
+    W->>DB: persist execution status, audit, and result notification
+    W->>L: deliver completion/failure status email
 ```
 
 Key files for each step:
@@ -97,7 +106,9 @@ Key files for each step:
 | Policy / approval-required decision | [shared/policy/engine.py](../shared/policy/engine.py) |
 | Per-requestor daily request cap | [shared/policy/rate_limit.py](../shared/policy/rate_limit.py) |
 | Approve/reject | [ui/app/routes/approvals.py](../ui/app/routes/approvals.py) |
+| Queueing and processing DNS work | [shared/workflows/queue.py](../shared/workflows/queue.py), [shared/workflows/execution.py](../shared/workflows/execution.py) |
 | Actually writing to Micetro | [shared/executor/engine.py](../shared/executor/engine.py) |
+| Notification outbox and delivery | [shared/workflows/notifications.py](../shared/workflows/notifications.py), [shared/worker.py](../shared/worker.py) |
 | Micetro API quirks (relative names, data encoding) | [shared/micetro/provider.py](../shared/micetro/provider.py), [shared/micetro/encoding.py](../shared/micetro/encoding.py) |
 | Audit trail | `AuditLog` rows written from executor, approvals, and admin routes; viewed at `/admin/audit-logs` |
 
@@ -118,10 +129,13 @@ Key files for each step:
   "always require approval") evaluated by the policy engine.
 - **execution_logs** — one row per attempted Micetro API call (supports retries).
 - **workflow_outbox / workflow_attempts / workflow_conflict_locks** — durable per-item work,
-  attempt IDs, expiring leases, fencing tokens, and record/global conflict locks. The schema
-  is deployed; request/approval routes enqueue work for the shared worker.
+  attempt IDs, expiring leases, fencing tokens, and record/global conflict locks. Request and
+  approval routes enqueue work for the shared worker; DNS execution is not performed in the UI.
+- **notification_outbox** — durable, idempotent request-received, approval, and execution-result
+  emails. The UI starts a targeted notification-only worker run after submission; DNS result emails
+  are queued by the execution worker.
 - **dns_zone_backups** — one pre-write Azure DNS JSON snapshot per request, uploaded to the
-  configured Blob container; the worker then increments and verifies the Micetro SOA serial
+  configured Blob container; the worker then increments and verifies the Azure SOA serial
   before applying the requested Micetro record change.
 - **audit_logs** — append-only who/when/what/why trail for every sensitive action
   (execution, approval, admin change).
@@ -180,9 +194,9 @@ Follow the pattern in `shared/policy/rate_limit.py` + `ui/app/routes/admin.py`
    manual `alembic upgrade` step and no separate migration job/image.
 
 ### Add a new background workflow (e.g. approval-check, notify, monitor)
-1. Add the logic in `shared/workflows/` and expose a worker task in `shared/worker.py`.
+1. Add the logic in `shared/workflows/` and expose a worker mode in `shared/worker.py`.
 2. Persist work in PostgreSQL; do not rely on an in-memory task or a browser request.
-3. Add or update the standalone Cloud Run Job and its Scheduler trigger in Terraform.
+3. Add or update the Cloud Run Job and its Scheduler or UI-trigger configuration in Terraform.
 4. Add recovery, idempotency and concurrency tests before routing production work to it.
 5. The UI and worker can continue sharing the same image; the Job overrides the image command.
 
@@ -229,9 +243,9 @@ Azure-internal instance only reachable from GCP via VPC egress.
 
 Migrations run at UI container startup (see above). Cloud Scheduler starts the inventory-sync
 Cloud Run Job directly through the Cloud Run API using IAM OAuth; it does not call the UI or
-pass through IAP. The Job runs every six hours. A separate request-execution Job and one-minute
-Scheduler trigger are provisioned but paused until request and approval routes atomically
-enqueue work. DNS execution remains inline in the UI until that cutover.
+pass through IAP. The Job runs every six hours. The UI can also start the same Job in a targeted
+notification-only mode after a request commits. DNS queue execution is enqueued by request and
+approval routes but remains manually started; no execution Scheduler trigger is enabled.
 
 Infrastructure (`terraform/modules/`): Artifact Registry (image repo), Secret Manager
 (secret *containers* only — values are set by hand via `gcloud secrets versions add`, never
