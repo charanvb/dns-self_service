@@ -131,7 +131,11 @@ def reject_request(
     db: Session = Depends(get_session),
     user: CurrentUser = Depends(require_roles("ZONE_ADMIN", "CLOUDOPS_ADMIN")),
 ):
-    approval = db.get(ApprovalRequest, approval_request_id)
+    approval = db.execute(
+        select(ApprovalRequest)
+        .where(ApprovalRequest.id == approval_request_id)
+        .with_for_update()
+    ).scalar_one_or_none()
     if approval is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Approval not found")
     if not _can_act_on_zone(db, user, approval.zone_id):
@@ -139,7 +143,14 @@ def reject_request(
     if approval.status != "PENDING":
         raise HTTPException(status.HTTP_409_CONFLICT, f"Approval already {approval.status.lower()}")
 
-    request_row = db.get(DnsRequest, approval.request_id)
+    request_row = db.execute(
+        select(DnsRequest)
+        .where(DnsRequest.id == approval.request_id)
+        .with_for_update()
+    ).scalar_one_or_none()
+    if request_row is None or request_row.status != "PENDING_APPROVAL":
+        raise HTTPException(status.HTTP_409_CONFLICT, "Request is no longer awaiting approval")
+
     approval.status = "REJECTED"
     db.add(ApprovalAction(approval_request_id=approval.id, approver_id=user.user_id, action="REJECT"))
     request_row.status = "REJECTED"

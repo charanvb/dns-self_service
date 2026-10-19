@@ -229,7 +229,7 @@ const runZoneSearch = debounce(async (q) => {
     data.items.forEach(z => {
       const div = document.createElement("div");
       div.className = "search-result-item";
-      div.innerHTML = `<span>${z.zone_name}</span>` + (z.requires_approval ? '<span class="badge">Approval required</span>' : "");
+      div.innerHTML = `<span>${escapeHtml(z.zone_name)}</span>` + (z.requires_approval ? '<span class="badge">Approval required</span>' : "");
       div.addEventListener("click", () => selectZone(z));
       zoneResults.appendChild(div);
     });
@@ -247,7 +247,7 @@ function selectZone(zone) {
   zoneResults.classList.remove("open");
   zoneSearchInput.value = "";
   document.getElementById("zone-selected").innerHTML =
-    `<span class="selected-zone-chip">${zone.zone_name} <button id="zone-clear">&times;</button></span>`;
+    `<span class="selected-zone-chip">${escapeHtml(zone.zone_name)} <button id="zone-clear">&times;</button></span>`;
   document.getElementById("zone-clear").addEventListener("click", () => {
     if (state.items.length > 0) {
       toast("This request already has changes for " + state.zone.zone_name + ". Submit or remove them before picking a different zone.", "error");
@@ -370,7 +370,8 @@ function updateFqdnPreview() {
   const zoneName = state.zone ? state.zone.zone_name : "your-zone.com";
   const fqdn = label ? `${label}.${zoneName}` : zoneName;
   document.getElementById("fqdn-preview-text").innerHTML =
-    label ? `<strong>${label}</strong>.<span class="zone-part">${zoneName}</span>` : `<span class="zone-part">${zoneName}</span> (zone apex)`;
+    label ? `<strong>${escapeHtml(label)}</strong>.<span class="zone-part">${escapeHtml(zoneName)}</span>`
+      : `<span class="zone-part">${escapeHtml(zoneName)}</span> (zone apex)`;
   checkCreateDuplicate(fqdn);
   return fqdn;
 }
@@ -491,10 +492,10 @@ function renderRecordResults(q) {
     const row = document.createElement("div");
     row.className = "record-row";
     row.innerHTML = `
-      <span class="record-type-badge" data-type="${r.record_type}">${r.record_type}</span>
+      <span class="record-type-badge" data-type="${escapeHtml(r.record_type)}">${escapeHtml(r.record_type)}</span>
       <div class="record-main">
-        <div class="fqdn">${r.fqdn}</div>
-        <div class="meta">TTL <span class="value">${r.ttl}</span> &middot; <span class="value">${r.value}</span></div>
+        <div class="fqdn">${escapeHtml(r.fqdn)}</div>
+        <div class="meta">TTL <span class="value">${escapeHtml(r.ttl)}</span> &middot; <span class="value">${escapeHtml(r.value)}</span></div>
       </div>`;
     row.addEventListener("click", () => {
       state.selectedRecord = r;
@@ -517,7 +518,7 @@ function startModifyEdit(record) {
     return;
   }
   document.getElementById("modify-fqdn").innerHTML =
-    `<span class="record-type-badge" data-type="${record.record_type}">${record.record_type}</span> ${record.fqdn}`;
+    `<span class="record-type-badge" data-type="${escapeHtml(record.record_type)}">${escapeHtml(record.record_type)}</span> ${escapeHtml(record.fqdn)}`;
   document.getElementById("modify-ttl").value = record.ttl;
   const fieldDef = (FIELD_DEFS[record.record_type] || [])[0];
   renderDynamicFields("modify-dynamic-fields", record.record_type, fieldDef ? { [fieldDef.name]: record.value } : {});
@@ -536,7 +537,7 @@ function startTxtMultiEdit(record) {
     text: r.value, ttl: r.ttl, removed: false, isNew: false,
   }));
   document.getElementById("modify-txt-fqdn").innerHTML =
-    `<span class="record-type-badge" data-type="TXT">TXT</span> ${record.fqdn}`;
+    `<span class="record-type-badge" data-type="TXT">TXT</span> ${escapeHtml(record.fqdn)}`;
   document.getElementById("modify-txt-error").style.display = "none";
   renderTxtEntries();
   showPanel("panel-modify-txt");
@@ -565,7 +566,7 @@ function renderTxtEntries() {
       <div class="field-grid">
         <div class="txt-ttl-col">
           <label>TTL (seconds)</label>
-          <input type="number" class="txt-ttl-input" value="${entry.ttl}" />
+          <input type="number" class="txt-ttl-input" value="${escapeHtml(entry.ttl)}" />
         </div>
         <div class="full">
           <label>${entry.isNew ? "New TXT value" : "TXT Value"}</label>
@@ -701,8 +702,8 @@ document.getElementById("modify-add").addEventListener("click", () => {
 // ---- Step 3d: DELETE confirm ----
 function startDeleteConfirm(record) {
   document.getElementById("delete-fqdn").innerHTML =
-    `<span class="record-type-badge" data-type="${record.record_type}">${record.record_type}</span> ${record.fqdn}
-     <div class="meta" style="margin-top:6px;">TTL <span class="value">${record.ttl}</span> &middot; <span class="value">${record.value}</span></div>`;
+    `<span class="record-type-badge" data-type="${escapeHtml(record.record_type)}">${escapeHtml(record.record_type)}</span> ${escapeHtml(record.fqdn)}
+     <div class="meta" style="margin-top:6px;">TTL <span class="value">${escapeHtml(record.ttl)}</span> &middot; <span class="value">${escapeHtml(record.value)}</span></div>`;
   document.getElementById("delete-confirm-input").value = "";
   document.getElementById("delete-confirm-error").textContent = "";
   document.getElementById("delete-add").disabled = true;
@@ -737,24 +738,24 @@ function renderReview() {
     row.className = "review-item";
 
     const kvs = [];
-    kvs.push(`<span class="kv"><b>TTL</b> <span class="val">${item.ttl}</span></span>`);
+    kvs.push(`<span class="kv"><b>TTL</b> <span class="val">${escapeHtml(item.ttl)}</span></span>`);
     if (item.action === "DELETE") {
-      kvs.push(`<span class="kv"><b>Current value</b> <span class="val">${item._display.previousValue}</span></span>`);
+      kvs.push(`<span class="kv"><b>Current value</b> <span class="val">${escapeHtml(item._display.previousValue)}</span></span>`);
     } else {
       Object.entries(item.value || {}).forEach(([k, v]) => {
-        kvs.push(`<span class="kv"><b>${fieldLabel(item.record_type, k)}</b> <span class="val">${v}</span></span>`);
+        kvs.push(`<span class="kv"><b>${escapeHtml(fieldLabel(item.record_type, k))}</b> <span class="val">${escapeHtml(v)}</span></span>`);
       });
       if (item.action === "MODIFY" && item._display && item._display.previousValue) {
-        kvs.push(`<span class="kv"><b>Was</b> <span class="val">${item._display.previousValue}</span></span>`);
+        kvs.push(`<span class="kv"><b>Was</b> <span class="val">${escapeHtml(item._display.previousValue)}</span></span>`);
       }
     }
 
     row.innerHTML = `
       <div class="details">
         <div class="details-head">
-          <span class="action-badge ${item.action.toLowerCase()}">${item.action}</span>
-          <span class="record-type-badge" data-type="${item.record_type}">${item.record_type}</span>
-          <span class="details-fqdn">${item.fqdn}</span>
+          <span class="action-badge ${escapeHtml(item.action.toLowerCase())}">${escapeHtml(item.action)}</span>
+          <span class="record-type-badge" data-type="${escapeHtml(item.record_type)}">${escapeHtml(item.record_type)}</span>
+          <span class="details-fqdn">${escapeHtml(item.fqdn)}</span>
         </div>
         <div class="details-fields">${kvs.join("")}</div>
       </div>`;

@@ -155,16 +155,16 @@ class MicetroProvider(DNSProvider):
         cache) — used by the request wizard, which must never act on stale
         inventory data. Deliberately slow for large zones; safety_cap guards
         against a pathological infinite loop, not a feature limit."""
+        if page_size <= 0:
+            raise ValueError("page_size must be positive")
         zone_name = zone_name or self._zone_name(zone_ref)
         records: list[RecordDTO] = []
         offset = 0
         total = None
         while total is None or offset < total:
             batch, total = self.search_records(zone_ref, offset=offset, limit=page_size, zone_name=zone_name)
-            if not batch:
-                break
             records.extend(batch)
-            offset += len(batch)
+            offset += page_size
             if offset >= safety_cap:
                 break
         return records

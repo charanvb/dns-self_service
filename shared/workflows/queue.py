@@ -339,8 +339,10 @@ def finish_work_attempt(
         if attempt_updated != 1:
             raise StaleWorkflowClaim(f"Attempt {claim.attempt_id} lost ownership before completion")
 
+        request = session.execute(
+            select(DnsRequest).where(DnsRequest.id == claim.request_id).with_for_update()
+        ).scalar_one()
         item = session.get(DnsRequestItem, claim.operation_id)
-        request = session.get(DnsRequest, claim.request_id)
         item.status = item_status
         item.error_message = error_message
         session.add(

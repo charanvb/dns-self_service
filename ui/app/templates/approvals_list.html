@@ -16,6 +16,12 @@
 </div>
 
 <script>
+function escapeHtml(str) {
+  return String(str == null ? "" : str).replace(/[&<>"']/g, (c) => (
+    { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]
+  ));
+}
+
 async function load() {
   const res = await fetch("/api/approvals");
   const el = document.getElementById("content");
@@ -30,12 +36,12 @@ async function load() {
   }
   const rows = items.map(a => `
     <tr>
-      <td><a href="/requests/${a.request_id}">${a.request_reference}</a></td>
-      <td>${a.zone_name}</td>
-      <td>${a.requestor}</td>
-      <td>${a.justification || ""}</td>
+      <td><a href="/requests/${a.request_id}">${escapeHtml(a.request_reference)}</a></td>
+      <td>${escapeHtml(a.zone_name)}</td>
+      <td>${escapeHtml(a.requestor)}</td>
+      <td>${escapeHtml(a.justification || "")}</td>
       <td>${new Date(a.created_at).toLocaleString()}</td>
-      <td><a class="card-link" href="/requests/${a.request_id}">Review ${a.request_reference} →</a></td>
+      <td><a class="card-link" href="/requests/${a.request_id}">Review ${escapeHtml(a.request_reference)} →</a></td>
     </tr>`).join("");
   el.innerHTML = `<table class="requests-table">
     <thead><tr><th>Request</th><th>Zone</th><th>Requestor</th><th>Justification</th><th>Submitted</th><th></th></tr></thead>

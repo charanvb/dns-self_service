@@ -115,11 +115,10 @@ def assign_zone_admin(
     assignment = ZoneAdmin(zone_id=body.zone_id, user_id=body.user_id)
     db.add(assignment)
     try:
-        db.commit()
+        db.flush()
     except IntegrityError:
         db.rollback()
         raise HTTPException(status.HTTP_409_CONFLICT, "User is already an admin for this zone")
-    db.refresh(assignment)
     db.add(
         AuditLog(
             user_id=user.user_id,
@@ -130,6 +129,7 @@ def assign_zone_admin(
         )
     )
     db.commit()
+    db.refresh(assignment)
     logger.info(
         "zone=%s assigned to user=%s by cloudops_admin=%s", body.zone_id, body.user_id, user.user_id
     )
@@ -277,11 +277,10 @@ def create_policy(
     policy = DnsPolicy(name=body.name, description=body.description, is_active=True)
     db.add(policy)
     try:
-        db.commit()
+        db.flush()
     except IntegrityError:
         db.rollback()
         raise HTTPException(status.HTTP_409_CONFLICT, "A policy with this name already exists")
-    db.refresh(policy)
     db.add(
         AuditLog(
             user_id=user.user_id,
@@ -292,6 +291,7 @@ def create_policy(
         )
     )
     db.commit()
+    db.refresh(policy)
     logger.info("policy=%s created by cloudops_admin=%s", policy.id, user.user_id)
     return _policy_out(policy)
 
@@ -344,7 +344,7 @@ def add_policy_rule(
         policy_id=policy.id, rule_type=body.rule_type, config=body.config, is_active=body.is_active
     )
     db.add(rule)
-    db.commit()
+    db.flush()
     db.refresh(policy)
     db.add(
         AuditLog(

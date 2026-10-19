@@ -17,6 +17,12 @@
 
 <script src="/static/js/record-types.js"></script>
 <script>
+function escapeHtml(str) {
+  return String(str == null ? "" : str).replace(/[&<>"']/g, (c) => (
+    { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]
+  ));
+}
+
 async function load() {
   const res = await fetch("/api/requests/{{ request_id }}");
   const el = document.getElementById("content");
@@ -31,35 +37,35 @@ async function load() {
   const canDecide = r.approval_status === "PENDING"
     && (myRoles.includes("ZONE_ADMIN") || myRoles.includes("CLOUDOPS_ADMIN"));
   const rows = r.items.map(i => {
-    const kvs = [`<span class="kv"><b>TTL</b> <span class="val">${i.ttl ?? ""}</span></span>`];
+    const kvs = [`<span class="kv"><b>TTL</b> <span class="val">${escapeHtml(i.ttl ?? "")}</span></span>`];
     if (i.action === "DELETE") {
-      kvs.push(`<span class="kv"><b>Value</b> <span class="val">${i.previous_value ?? ""}</span></span>`);
+      kvs.push(`<span class="kv"><b>Value</b> <span class="val">${escapeHtml(i.previous_value ?? "")}</span></span>`);
     } else {
       Object.entries(i.value || {}).forEach(([k, v]) => {
-        kvs.push(`<span class="kv"><b>${fieldLabel(i.record_type, k)}</b> <span class="val">${v}</span></span>`);
+        kvs.push(`<span class="kv"><b>${escapeHtml(fieldLabel(i.record_type, k))}</b> <span class="val">${escapeHtml(v)}</span></span>`);
       });
       if (i.action === "MODIFY" && i.previous_value) {
-        kvs.push(`<span class="kv"><b>Was</b> <span class="val">${i.previous_value}</span></span>`);
+        kvs.push(`<span class="kv"><b>Was</b> <span class="val">${escapeHtml(i.previous_value)}</span></span>`);
       }
     }
     return `
     <div class="review-item">
       <div class="details">
         <div class="details-head">
-          <span class="action-badge ${i.action.toLowerCase()}">${i.action}</span>
-          <span class="record-type-badge" data-type="${i.record_type}">${i.record_type}</span>
-          <span class="details-fqdn">${i.fqdn}</span>
+          <span class="action-badge ${escapeHtml(i.action.toLowerCase())}">${escapeHtml(i.action)}</span>
+          <span class="record-type-badge" data-type="${escapeHtml(i.record_type)}">${escapeHtml(i.record_type)}</span>
+          <span class="details-fqdn">${escapeHtml(i.fqdn)}</span>
         </div>
         <div class="details-fields">${kvs.join("")}</div>
-        ${i.error_message ? `<div class="error-banner">${i.error_message}</div>` : ""}
+        ${i.error_message ? `<div class="error-banner">${escapeHtml(i.error_message)}</div>` : ""}
       </div>
-      <span class="status-badge ${i.status}">${i.status}</span>
+      <span class="status-badge ${escapeHtml(i.status)}">${escapeHtml(i.status)}</span>
     </div>`;
   }).join("");
   el.innerHTML = `
     <div class="panel">
-      <p><span class="status-badge ${r.status}">${r.status.replace("_"," ")}</span></p>
-      ${r.justification ? `<p class="hint">${r.justification}</p>` : ""}
+      <p><span class="status-badge ${escapeHtml(r.status)}">${escapeHtml(r.status.replace("_"," "))}</span></p>
+      ${r.justification ? `<p class="hint">${escapeHtml(r.justification)}</p>` : ""}
       ${canDecide ? `
       <div class="approval-actions">
         <button id="approve-btn" class="btn btn-primary">Approve</button>

@@ -16,6 +16,12 @@
 </div>
 
 <script>
+function escapeHtml(str) {
+  return String(str == null ? "" : str).replace(/[&<>"']/g, (c) => (
+    { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]
+  ));
+}
+
 async function load() {
   const res = await fetch("/api/requests");
   const items = await res.json();
@@ -26,9 +32,9 @@ async function load() {
   }
   const rows = items.map(r => `
     <tr>
-      <td><a href="/requests/${r.id}">${r.reference}</a></td>
-      <td>${r.zone_name}</td>
-      <td><span class="status-badge ${r.status}">${r.status.replace("_"," ")}</span></td>
+      <td><a href="/requests/${r.id}">${escapeHtml(r.reference)}</a></td>
+      <td>${escapeHtml(r.zone_name)}</td>
+      <td><span class="status-badge ${escapeHtml(r.status)}">${escapeHtml(r.status.replace("_"," "))}</span></td>
       <td>${new Date(r.created_at).toLocaleString()}</td>
     </tr>`).join("");
   el.innerHTML = `<table class="requests-table">

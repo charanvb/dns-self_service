@@ -174,6 +174,39 @@ class TestTargetedRecordLookup(unittest.TestCase):
             )
 
 
+class TestMicetroRecordPagination(unittest.TestCase):
+    def test_filtered_pseudo_records_do_not_shift_page_offsets(self):
+        client = MagicMock(spec=MicetroClient)
+        page_rows = {
+            0: [
+                {"ref": "comment-1", "name": "", "type": "Comment"},
+                {"ref": "record-a", "name": "a", "type": "A", "data": "192.0.2.1"},
+            ],
+            1: [
+                {"ref": "record-a", "name": "a", "type": "A", "data": "192.0.2.1"},
+                {"ref": "comment-2", "name": "", "type": "Comment"},
+            ],
+            2: [
+                {"ref": "record-b", "name": "b", "type": "A", "data": "192.0.2.2"},
+                {"ref": "comment-3", "name": "", "type": "Comment"},
+            ],
+            3: [{"ref": "record-b", "name": "b", "type": "A", "data": "192.0.2.2"}],
+        }
+        client.get.side_effect = lambda _path, params: {
+            "dnsRecords": page_rows[params["offset"]],
+            "totalResults": 4,
+        }
+        provider = MicetroProvider(client=client)
+
+        records = provider.list_all_records("dnsZones/1", page_size=2, zone_name="example.com")
+
+        self.assertEqual([record.ref for record in records], ["record-a", "record-b"])
+        self.assertEqual(
+            [call.kwargs["params"]["offset"] for call in client.get.call_args_list],
+            [0, 2],
+        )
+
+
 class TestMicetroNameConversions(unittest.TestCase):
     def test_apex_relative_name_is_empty_for_writes(self):
         self.assertEqual(_to_relative_name("web1.com", "web1.com"), "")
