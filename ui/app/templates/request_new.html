@@ -386,13 +386,18 @@ function renderDynamicFields(containerId, recordType, prefill) {
 
 function updateRecordValueValidation(containerId, recordType) {
   const container = document.getElementById(containerId);
-  const input = container.querySelector("[data-field]");
-  const errorEl = input.parentElement.querySelector("[data-validation-error]");
-  const field = FIELD_DEFS[recordType][0];
-  const error = validateRecordValueSyntax(recordType, { [field.name]: input.value });
-  errorEl.textContent = error || "";
-  input.setAttribute("aria-invalid", error ? "true" : "false");
-  return error;
+  const valueDict = {};
+  container.querySelectorAll("[data-field]").forEach(inp => { valueDict[inp.dataset.field] = inp.value; });
+  const errorsByField = validateRecordValueSyntaxAllFields(recordType, valueDict);
+  let firstError = null;
+  container.querySelectorAll("[data-field]").forEach(inp => {
+    const errorEl = inp.parentElement.querySelector("[data-validation-error]");
+    const error = errorsByField[inp.dataset.field] || "";
+    errorEl.textContent = error;
+    inp.setAttribute("aria-invalid", error ? "true" : "false");
+    if (error && !firstError) firstError = error;
+  });
+  return firstError;
 }
 
 function updateFqdnPreview() {
@@ -552,11 +557,22 @@ function startModifyEdit(record) {
   document.getElementById("modify-fqdn").innerHTML =
     `<span class="record-type-badge" data-type="${escapeHtml(record.record_type)}">${escapeHtml(record.record_type)}</span> ${escapeHtml(record.fqdn)}`;
   document.getElementById("modify-ttl").value = record.ttl;
-  const fieldDef = (FIELD_DEFS[record.record_type] || [])[0];
-  renderDynamicFields("modify-dynamic-fields", record.record_type, fieldDef ? { [fieldDef.name]: record.value } : {});
+  renderDynamicFields("modify-dynamic-fields", record.record_type, decodeLiveValue(record.record_type, record.value));
   showPanel("panel-modify-edit");
 }
 document.getElementById("modify-back").addEventListener("click", () => showPanel("panel-record-search"));
+
+// Splits Micetro's raw wire-format value back into our structured per-field
+// dict for prefilling the edit form — only MX has more than one field today.
+function decodeLiveValue(recordType, raw) {
+  const fields = FIELD_DEFS[recordType] || [];
+  if (fields.length <= 1) return fields[0] ? { [fields[0].name]: raw } : {};
+  if (recordType === "MX") {
+    const parts = String(raw ?? "").trim().split(/\s+/);
+    return { priority: parts[0] || "", target: parts.slice(1).join(" ") || "" };
+  }
+  return {};
+}
 
 // ---- Step 3c-txt: MODIFY — manage all TXT values at this name ----
 function startTxtMultiEdit(record) {

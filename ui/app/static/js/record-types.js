@@ -10,6 +10,10 @@ const FIELD_DEFS = {
     // SPF is just ONE example of a TXT value, not a requirement — any text is valid.
     placeholder: "Any text value is allowed, e.g. v=spf1 include:example.com -all",
   }],
+  MX: [
+    { name: "priority", label: "Priority", placeholder: "10" },
+    { name: "target", label: "Mail Server (FQDN)", placeholder: "mail.example.com" },
+  ],
 };
 const RECORD_TYPES = Object.keys(FIELD_DEFS);
 
@@ -18,6 +22,8 @@ function fieldLabel(recordType, fieldName) {
   return def ? def.label : fieldName;
 }
 
+// Validates ONE field's value in isolation — used by every record type with a
+// single value field (A/AAAA/CNAME/TXT), and per-field for MX below.
 function validateRecordValueSyntax(recordType, value) {
   const field = FIELD_DEFS[recordType]?.[0];
   if (!field) return "Unsupported record type";
@@ -52,4 +58,32 @@ function validateRecordValueSyntax(recordType, value) {
   }
 
   return null;
+}
+
+// Validates every field for a record type — needed for MX (priority + target).
+// Returns {fieldName: errorMessage} for any invalid field (omits valid ones).
+function validateRecordValueSyntaxAllFields(recordType, valueDict) {
+  const defs = FIELD_DEFS[recordType] || [];
+  if (defs.length <= 1) {
+    const error = validateRecordValueSyntax(recordType, valueDict);
+    return error && defs[0] ? { [defs[0].name]: error } : {};
+  }
+  if (recordType === "MX") {
+    const errors = {};
+    const priority = String(valueDict.priority ?? "").trim();
+    if (!priority) errors.priority = "Priority is required";
+    else if (!/^\d+$/.test(priority) || Number(priority) > 65535) {
+      errors.priority = "Priority must be a whole number from 0-65535 (lower = preferred)";
+    }
+    const target = String(valueDict.target ?? "").trim();
+    const hostname = target.endsWith(".") ? target.slice(0, -1) : target;
+    const labels = hostname.split(".");
+    const validLabel = /^[A-Za-z0-9_](?:[A-Za-z0-9_-]{0,61}[A-Za-z0-9_])?$/;
+    if (!target) errors.target = "Mail server hostname is required";
+    else if (target.length > 253 || labels.some(label => label.length > 63 || !validLabel.test(label))) {
+      errors.target = "Enter a plain hostname only, e.g. mail.example.com";
+    }
+    return errors;
+  }
+  return {};
 }

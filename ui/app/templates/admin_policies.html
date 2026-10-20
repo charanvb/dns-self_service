@@ -45,7 +45,8 @@
 </div>
 
 <script>
-const RECORD_TYPES = ["A", "AAAA", "CNAME", "TXT"];
+const RECORD_TYPES = ["A", "AAAA", "CNAME", "TXT", "MX"];
+const APPROVER_ROLES = ["", "ZONE_ADMIN", "RECORD_APPROVER", "AVANADE_APPROVER", "CLOUDOPS_ADMIN"];
 
 function toast(message, type) {
   const el = document.createElement("div");
@@ -109,26 +110,50 @@ document.getElementById("workflow-settings-save").addEventListener("click", asyn
 });
 
 // ---- Policies ----
+function approverRoleOptions(selected) {
+  return APPROVER_ROLES.map(r =>
+    `<option value="${r}" ${r === (selected || "") ? "selected" : ""}>${r || "(Zone Admin — default)"}</option>`
+  ).join("");
+}
+
 function renderRule(policyId, rule) {
   const types = rule.rule_type === "restricted_record_type" ? (rule.config.record_types || []) : [];
   const action = rule.config.action || "REQUIRE_APPROVAL";
+  const approverRole = rule.config.approver_role || "";
+  const pattern = rule.config.pattern || "";
   const typeChips = RECORD_TYPES.map(t => `
     <label style="margin-right:8px;">
       <input type="checkbox" class="rt-check" value="${t}" ${types.includes(t) ? "checked" : ""}/> ${t}
     </label>`).join("");
+  const approverSelect = `<select class="rule-approver-role" style="padding:6px;">${approverRoleOptions(approverRole)}</select>`;
   return `
-    <div class="panel" style="margin-bottom:12px;" data-rule-id="${rule.id}">
+    <div class="panel" style="margin-bottom:12px;" data-rule-id="${rule.id}" data-rule-type="${rule.rule_type}">
       <div style="display:flex; justify-content:space-between; align-items:center;">
         <strong>${escapeHtml(rule.rule_type)}</strong>
         <label><input type="checkbox" class="rule-active" ${rule.is_active ? "checked" : ""}/> Active</label>
       </div>
       ${rule.rule_type === "restricted_record_type" ? `
         <div style="margin-top:10px;">${typeChips}</div>
-        <div style="margin-top:10px;">
+        <div style="margin-top:10px; display:flex; gap:10px; align-items:center;">
           <select class="rule-action" style="padding:6px;">
             <option value="REQUIRE_APPROVAL" ${action === "REQUIRE_APPROVAL" ? "selected" : ""}>Require approval</option>
             <option value="REJECT" ${action === "REJECT" ? "selected" : ""}>Reject outright</option>
           </select>
+          ${approverSelect}
+          <button class="btn btn-secondary rule-save">Save rule</button>
+          <button class="btn btn-danger rule-delete">Remove rule</button>
+        </div>
+      ` : (rule.rule_type === "name_pattern_approval" || rule.rule_type === "content_pattern_approval") ? `
+        <p class="hint" style="margin-top:6px;">${rule.rule_type === "content_pattern_approval"
+          ? "Regex matched against the record's VALUE (e.g. ^v=spf1 for SPF TXT records)"
+          : "Regex matched against the full record name (e.g. ^_dmarc\\. or ^autodiscover\\.)"}</p>
+        <div style="margin-top:10px; display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+          <input class="rule-pattern" type="text" value="${escapeHtml(pattern)}" placeholder="^_dmarc\\." style="min-width:220px; padding:6px;" />
+          <select class="rule-action" style="padding:6px;">
+            <option value="REQUIRE_APPROVAL" ${action === "REQUIRE_APPROVAL" ? "selected" : ""}>Require approval</option>
+            <option value="REJECT" ${action === "REJECT" ? "selected" : ""}>Reject outright</option>
+          </select>
+          ${approverSelect}
           <button class="btn btn-secondary rule-save">Save rule</button>
           <button class="btn btn-danger rule-delete">Remove rule</button>
         </div>
@@ -149,6 +174,8 @@ function renderPolicy(policy) {
       <div style="margin-top:12px; display:flex; gap:10px; align-items:center;">
         <select class="new-rule-type" style="padding:6px;">
           <option value="restricted_record_type">Restrict record types</option>
+          <option value="name_pattern_approval">Restrict by name pattern (e.g. DMARC/DKIM/Autodiscover)</option>
+          <option value="content_pattern_approval">Restrict by value pattern (e.g. SPF "v=spf1")</option>
         </select>
         <button class="btn btn-secondary add-rule-btn">Add rule</button>
       </div>
@@ -187,7 +214,11 @@ function wirePolicyEvents() {
 
     panel.querySelector(".add-rule-btn").addEventListener("click", async () => {
       const ruleType = panel.querySelector(".new-rule-type").value;
-      const config = ruleType === "restricted_record_type" ? { record_types: [], action: "REQUIRE_APPROVAL" } : {};
+      const config = ruleType === "restricted_record_type"
+        ? { record_types: [], action: "REQUIRE_APPROVAL" }
+        : ruleType === "content_pattern_approval"
+        ? { field: "text", pattern: "", action: "REQUIRE_APPROVAL" }
+        : { pattern: "", action: "REQUIRE_APPROVAL" };
       const res = await fetch(`/api/admin/policies/${policyId}/rules`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -217,12 +248,22 @@ function wirePolicyEvents() {
       const saveBtn = ruleEl.querySelector(".rule-save");
       if (saveBtn) {
         saveBtn.addEventListener("click", async () => {
-          const record_types = Array.from(ruleEl.querySelectorAll(".rt-check:checked")).map(cb => cb.value);
+          const approver_role = ruleEl.querySelector(".rule-approver-role")?.value || null;
           const action = ruleEl.querySelector(".rule-action").value;
+          const patternInput = ruleEl.querySelector(".rule-pattern");
+          const config = patternInput
+            ? (ruleEl.dataset.ruleType === "content_pattern_approval"
+                ? { field: "text", pattern: patternInput.value, action, approver_role }
+                : { pattern: patternInput.value, action, approver_role })
+            : {
+                record_types: Array.from(ruleEl.querySelectorAll(".rt-check:checked")).map(cb => cb.value),
+                action,
+                approver_role,
+              };
           const res = await fetch(`/api/admin/policies/rules/${ruleId}`, {
             method: "PATCH",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ config: { record_types, action } }),
+            body: JSON.stringify({ config }),
           });
           if (!res.ok) { toast("Could not save rule.", "error"); return; }
           toast("Rule saved.", "success");

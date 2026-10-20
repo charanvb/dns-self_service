@@ -51,7 +51,9 @@ class PolicyEngine:
             .all()
         )
 
-    def evaluate_item(self, zone: DnsZone, action: str, record_type: str, fqdn: str) -> PolicyResult:
+    def evaluate_item(
+        self, zone: DnsZone, action: str, record_type: str, fqdn: str, value: dict | None = None
+    ) -> PolicyResult:
         result = PolicyResult()
 
         if zone.requires_approval:
@@ -71,6 +73,14 @@ class PolicyEngine:
                 pattern = rule.config.get("pattern", "")
                 if pattern and re.search(pattern, fqdn, re.IGNORECASE):
                     self._apply_rule_outcome(result, rule, f"'{fqdn}' (matches a restricted name pattern)")
+            elif rule.rule_type == "content_pattern_approval" and value:
+                # Matches by VALUE content, not name — needed for things like SPF
+                # ("v=spf1 ..."), which can live at any name, not a fixed pattern.
+                field_name = rule.config.get("field", "text")
+                pattern = rule.config.get("pattern", "")
+                field_value = str(value.get(field_name, ""))
+                if pattern and field_value and re.search(pattern, field_value, re.IGNORECASE):
+                    self._apply_rule_outcome(result, rule, f"'{fqdn}' (matches a restricted content pattern)")
 
         return result
 
@@ -100,5 +110,8 @@ class PolicyEngine:
         approval, the whole request needs approval."""
         aggregate = PolicyResult()
         for item in items:
-            aggregate.merge(self.evaluate_item(zone, item.action, item.record_type, item.fqdn))
+            value = getattr(item, "value", None)
+            if value is None:
+                value = getattr(item, "new_value", None)
+            aggregate.merge(self.evaluate_item(zone, item.action, item.record_type, item.fqdn, value))
         return aggregate

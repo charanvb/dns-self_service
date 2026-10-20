@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from shared.auth.fastapi_deps import CurrentUser, require_roles
 from shared.database.session import get_session
 from shared.micetro.provider import MicetroProvider
-from shared.models.auth import ROLE_ZONE_ADMIN, Role, User, UserRole
+from shared.models.auth import ALL_ROLE_NAMES, ROLE_ZONE_ADMIN, Role, User, UserRole
 from shared.models.execution import AuditLog
 from shared.models.policies import DnsPolicy, PolicyRule
 from shared.models.requests import DnsRequest, DnsRequestItem
@@ -248,20 +248,43 @@ def update_zone_settings(
 # ---- Policy management ----
 
 def _validate_rule_config(rule_type: str, config: dict) -> None:
-    if rule_type != "restricted_record_type":
-        return
-    record_types = config.get("record_types", [])
-    if not isinstance(record_types, list) or any(t not in SUPPORTED_RECORD_TYPES for t in record_types):
-        raise HTTPException(
-            status.HTTP_400_BAD_REQUEST,
-            f"config.record_types must be a list drawn from {SUPPORTED_RECORD_TYPES}",
-        )
-    action = config.get("action", "REQUIRE_APPROVAL")
-    if action not in RESTRICTED_RECORD_TYPE_ACTIONS:
-        raise HTTPException(
-            status.HTTP_400_BAD_REQUEST,
-            f"config.action must be one of {RESTRICTED_RECORD_TYPE_ACTIONS}",
-        )
+    approver_role = config.get("approver_role")
+    if approver_role and approver_role not in ALL_ROLE_NAMES:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, f"config.approver_role must be one of {ALL_ROLE_NAMES}")
+
+    if rule_type == "restricted_record_type":
+        record_types = config.get("record_types", [])
+        if not isinstance(record_types, list) or any(t not in SUPPORTED_RECORD_TYPES for t in record_types):
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST,
+                f"config.record_types must be a list drawn from {SUPPORTED_RECORD_TYPES}",
+            )
+        action = config.get("action", "REQUIRE_APPROVAL")
+        if action not in RESTRICTED_RECORD_TYPE_ACTIONS:
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST,
+                f"config.action must be one of {RESTRICTED_RECORD_TYPE_ACTIONS}",
+            )
+    elif rule_type == "name_pattern_approval":
+        pattern = config.get("pattern")
+        if not pattern or not isinstance(pattern, str):
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "config.pattern (regex string) is required")
+        action = config.get("action", "REQUIRE_APPROVAL")
+        if action not in RESTRICTED_RECORD_TYPE_ACTIONS:
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST,
+                f"config.action must be one of {RESTRICTED_RECORD_TYPE_ACTIONS}",
+            )
+    elif rule_type == "content_pattern_approval":
+        pattern = config.get("pattern")
+        if not pattern or not isinstance(pattern, str):
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "config.pattern (regex string) is required")
+        action = config.get("action", "REQUIRE_APPROVAL")
+        if action not in RESTRICTED_RECORD_TYPE_ACTIONS:
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST,
+                f"config.action must be one of {RESTRICTED_RECORD_TYPE_ACTIONS}",
+            )
 
 
 def _policy_out(policy: DnsPolicy) -> PolicyOut:

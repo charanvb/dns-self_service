@@ -62,7 +62,10 @@ def resolve_approval_gate(session: Session, zone: DnsZone, items) -> GateResolut
     tiers_hit: dict[str, set[int]] = {GATE_RECORD_TYPE_OR_PATTERN: set(), GATE_RECORD: set(), GATE_ZONE: set()}
 
     for item in items:
-        item_result = policy.evaluate_item(zone, item.action, item.record_type, item.fqdn)
+        value = getattr(item, "value", None)
+        if value is None:
+            value = getattr(item, "new_value", None)
+        item_result = policy.evaluate_item(zone, item.action, item.record_type, item.fqdn, value)
         policy_result.merge(item_result)
 
         if item_result.requires_approval and item_result.approver_roles:
