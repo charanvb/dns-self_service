@@ -39,14 +39,22 @@ class TestFqdnValidation(unittest.TestCase):
         self.assertEqual(val2["target"], "_dmarc.customdomain.org.")
 
 
-class TestMxRecordRemoval(unittest.TestCase):
-    def test_mx_not_supported(self):
-        self.assertNotIn("MX", SUPPORTED_RECORD_TYPES)
-        self.assertNotIn("MX", RECORD_TYPE_VALIDATORS)
+class TestMxRecordSupport(unittest.TestCase):
+    # MX was previously removed (unverified Micetro data-tab-layout) but was
+    # explicitly re-added per 2026-10-21 product decision (approval routing
+    # to AVANADE_APPROVER needs it) — see /memories/repo/micetro-api.md.
+    def test_mx_is_supported(self):
+        self.assertIn("MX", SUPPORTED_RECORD_TYPES)
+        self.assertIn("MX", RECORD_TYPE_VALIDATORS)
 
-    def test_mx_encoding_raises(self):
-        with self.assertRaises(ValueError):
-            encode("MX", {"preference": 10, "exchange": "mail.example.com"})
+    def test_mx_encoding(self):
+        self.assertEqual(encode("MX", {"priority": 10, "target": "mail.example.com"}), "10\tmail.example.com")
+
+    def test_mx_validator_rejects_bad_priority(self):
+        from shared.validation.registry import validate_record_value
+
+        with self.assertRaises(ValidationError):
+            validate_record_value("MX", {"priority": "not-a-number", "target": "mail.example.com"})
 
 
 class TestMicetroSessionCaching(unittest.TestCase):
