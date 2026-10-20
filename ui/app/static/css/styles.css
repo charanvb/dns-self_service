@@ -852,5 +852,43 @@ tr.audit-details td pre {
 .reconcile-card .live-status.LOOKUP_FAILED { background: #eef0f4; color: var(--text-muted); }
 .reconcile-card .actions { display: flex; gap: 10px; margin-top: 12px; }
 
+/* Request detail timeline — one unified chain of events */
+.timeline {
+  position: relative;
+  padding-left: 8px;
+}
+.timeline-event {
+  display: flex;
+  gap: 14px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+.timeline-event:last-child { border-bottom: none; }
+.timeline-icon {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: #eef0f4;
+  font-size: 0.9rem;
+}
+.timeline-body { min-width: 0; }
+.timeline-label { font-weight: 600; font-size: 0.9rem; }
+.timeline-detail {
+  color: var(--text-muted);
+  font-size: 0.82rem;
+  font-family: var(--mono);
+  overflow-wrap: anywhere;
+  margin-top: 2px;
+}
+.timeline-meta {
+  color: var(--text-muted);
+  font-size: 0.76rem;
+  margin-top: 4px;
+}
+
 
 

@@ -1,9 +1,19 @@
+from datetime import datetime
+
 from pydantic import BaseModel, Field, field_validator
 
 from shared.models.requests import DnsRequestItem
 
 _MAX_VALUE_KEYS = 10
 _MAX_VALUE_FIELD_LEN = 4096
+
+
+class TimelineEventOut(BaseModel):
+    timestamp: datetime
+    label: str
+    detail: str | None = None
+    actor: str | None = None
+    category: str
 
 
 class RequestItemIn(BaseModel):

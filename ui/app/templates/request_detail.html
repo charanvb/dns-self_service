@@ -13,6 +13,8 @@
   <a class="back-link" href="/requests">&larr; Back to my requests</a>
   <h1 class="welcome" id="request-title">DNS Request</h1>
   <div id="content"></div>
+  <h2 style="margin-top:28px;">Timeline</h2>
+  <div id="timeline-content"></div>
 </div>
 
 <script src="/static/js/record-types.js"></script>
@@ -119,6 +121,26 @@ async function load() {
       load();
     });
   }
+  loadTimeline();
+}
+
+const TIMELINE_ICONS = { approval: "✅", execution: "⚙️", backup: "🗄️", notification: "✉️" };
+
+async function loadTimeline() {
+  const el = document.getElementById("timeline-content");
+  const res = await fetch("/api/requests/{{ request_id }}/timeline");
+  if (!res.ok) { el.innerHTML = `<div class="empty-state">Could not load the timeline.</div>`; return; }
+  const events = await res.json();
+  if (events.length === 0) { el.innerHTML = `<div class="empty-state">No events yet.</div>`; return; }
+  el.innerHTML = `<div class="timeline">` + events.map(e => `
+    <div class="timeline-event">
+      <span class="timeline-icon">${TIMELINE_ICONS[e.category] || "•"}</span>
+      <div class="timeline-body">
+        <div class="timeline-label">${escapeHtml(e.label)}</div>
+        ${e.detail ? `<div class="timeline-detail">${escapeHtml(e.detail)}</div>` : ""}
+        <div class="timeline-meta">${new Date(e.timestamp).toLocaleString()}${e.actor && e.actor !== "system" ? " · " + escapeHtml(e.actor) : ""}</div>
+      </div>
+    </div>`).join("") + `</div>`;
 }
 document.getElementById("logout-btn").addEventListener("click", async () => {
   await fetch("/auth/logout", { method: "POST" });

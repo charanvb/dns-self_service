@@ -29,6 +29,7 @@ from shared.workflows.queue import enqueue_request_items
 from shared.support import SUPPORT_EMAIL, contact_support
 
 from ui.app.schemas import CreateRequestIn, RequestItemOut, RequestOut
+from ui.app.schemas.requests import TimelineEventOut
 
 import logging
 
@@ -394,6 +395,125 @@ def get_request(
         can_decide=can_decide,
         gate_type=latest_approval.gate_type if latest_approval else None,
     )
+
+
+@router.get("/{request_id}/timeline", response_model=list[TimelineEventOut])
+def get_request_timeline(
+    request_id: int,
+    db: Session = Depends(get_session),
+    user: CurrentUser = Depends(get_current_user),
+):
+    """Unifies AuditLog + DnsZoneBackup + NotificationOutbox into one
+    chronological feed — submitted -> routed/approved -> backup -> execution
+    -> notification sent — so the whole lifecycle is readable at a glance."""
+    request_row = db.get(DnsRequest, request_id)
+    if request_row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Request not found")
+    is_owner = request_row.requestor_id == user.user_id
+    is_cloudops = user.has_role("CLOUDOPS_ADMIN")
+    if not (is_owner or is_cloudops or user.has_role("ZONE_ADMIN")):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Not authorized to view this request")
+
+    events: list[TimelineEventOut] = []
+
+    audit_rows = db.execute(
+        select(AuditLog, User.display_name)
+        .outerjoin(User, User.id == AuditLog.user_id)
+        .where(AuditLog.request_id == request_id)
+        .order_by(AuditLog.created_at.asc())
+    ).all()
+    _ACTION_LABELS = {
+        "SUBMIT_REQUEST": "Request submitted",
+        "APPROVE_REQUEST": "Request approved",
+        "REJECT_REQUEST": "Request rejected",
+        "CANCEL_REQUEST": "Request cancelled",
+    }
+    for log, display_name in audit_rows:
+        if log.action.startswith("EXECUTE_"):
+            extra = log.extra or {}
+            label = f"{log.action.replace('EXECUTE_', '').title()} executed for {extra.get('fqdn', '')}"
+            detail = f"{extra.get('record_type', '')} — result: {extra.get('status', '')}"
+            events.append(
+                TimelineEventOut(
+                    timestamp=log.created_at, label=label, detail=detail, actor="system", category="execution"
+                )
+            )
+            continue
+        label = _ACTION_LABELS.get(log.action, log.action.replace("_", " ").title())
+        detail = None
+        if log.action == "REJECT_REQUEST" and log.extra:
+            detail = log.extra.get("reason")
+        if log.action == "APPROVE_REQUEST" and log.extra and log.extra.get("is_override"):
+            detail = "Approved by CloudOps override"
+        events.append(
+            TimelineEventOut(
+                timestamp=log.created_at, label=label, detail=detail,
+                actor=display_name or "system", category="approval",
+            )
+        )
+
+    latest_approval = db.execute(
+        select(ApprovalRequest).where(ApprovalRequest.request_id == request_id).order_by(ApprovalRequest.id.desc())
+    ).scalars().first()
+    if latest_approval is not None:
+        events.append(
+            TimelineEventOut(
+                timestamp=latest_approval.created_at,
+                label=f"Routed for {latest_approval.gate_type.replace('_', ' ').title()} approval",
+                actor="system",
+                category="approval",
+            )
+        )
+    else:
+        events.append(
+            TimelineEventOut(
+                timestamp=request_row.created_at,
+                label="Auto-approved (no approval required)",
+                actor="system",
+                category="approval",
+            )
+        )
+
+    from shared.models.execution import DnsZoneBackup
+
+    backup_rows = db.execute(
+        select(DnsZoneBackup).where(DnsZoneBackup.request_id == request_id).order_by(DnsZoneBackup.triggered_at.asc())
+    ).scalars().all()
+    for backup in backup_rows:
+        events.append(
+            TimelineEventOut(
+                timestamp=backup.triggered_at, label="Zone backup triggered",
+                detail=backup.backup_location, actor="system", category="backup",
+            )
+        )
+        if backup.completed_at:
+            events.append(
+                TimelineEventOut(
+                    timestamp=backup.completed_at, label=f"Zone backup {backup.status.lower()}",
+                    detail=backup.error_message, actor="system", category="backup",
+                )
+            )
+
+    from shared.models.notifications import NotificationOutbox
+
+    notification_rows = db.execute(
+        select(NotificationOutbox)
+        .where(NotificationOutbox.request_id == request_id, NotificationOutbox.status == "SENT")
+        .order_by(NotificationOutbox.updated_at.asc())
+    ).scalars().all()
+    for notification in notification_rows:
+        events.append(
+            TimelineEventOut(
+                timestamp=notification.updated_at,
+                label=f"Email sent: {notification.subject}",
+                detail=f"To {notification.recipient_email}",
+                actor="system",
+                category="notification",
+            )
+        )
+
+    events.sort(key=lambda e: e.timestamp)
+    return events
 
 
 @router.post("/{request_id}/cancel", response_model=RequestOut)
