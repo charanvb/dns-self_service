@@ -167,6 +167,15 @@
     <div id="review-list"></div>
     <div id="review-empty" class="empty-state" style="display:none;">No changes added yet.</div>
 
+    <div class="panel" style="margin-top:16px;">
+      <h2 style="font-size:0.95rem;">Want approval oversight on any of these records?</h2>
+      <p class="hint" style="margin-top:0;">
+        Optionally require a specific person's sign-off before future changes to one of these records —
+        separate from any zone-wide approval that may already apply.
+      </p>
+      <div id="record-approver-panel"></div>
+    </div>
+
     <div class="field-grid" style="margin-top:16px;">
       <div class="full">
         <label>Justification (optional)</label>
@@ -823,6 +832,84 @@ function renderReview() {
     row.appendChild(removeBtn);
     el.appendChild(row);
   });
+  renderRecordApproverPanel();
+}
+
+// ---- Optional record-level approver oversight (shown in the review step) ----
+let eligibleRecordApprovers = null;
+
+async function renderRecordApproverPanel() {
+  const el = document.getElementById("record-approver-panel");
+  if (!el) return;
+  if (!state.zone || state.items.length === 0) { el.innerHTML = ""; return; }
+  if (eligibleRecordApprovers === null) {
+    try {
+      const res = await fetch("/api/record-approvers/eligible-users");
+      eligibleRecordApprovers = res.ok ? await res.json() : [];
+    } catch (e) {
+      eligibleRecordApprovers = [];
+    }
+  }
+  const uniqueFqdns = [...new Set(state.items.map(i => i.fqdn))];
+  el.innerHTML = `
+    <div class="field-grid">
+      <div>
+        <label>Record</label>
+        <select id="approver-fqdn-select" style="width:100%;padding:9px 12px;border:1px solid var(--border);border-radius:6px;">
+          ${uniqueFqdns.map(f => `<option value="${escapeHtml(f)}">${escapeHtml(f)}</option>`).join("")}
+        </select>
+      </div>
+    </div>
+    <div id="approver-fqdn-detail" style="margin-top:12px;"></div>`;
+  document.getElementById("approver-fqdn-select").addEventListener("change", loadApproverDetailForSelectedFqdn);
+  loadApproverDetailForSelectedFqdn();
+}
+
+async function loadApproverDetailForSelectedFqdn() {
+  const fqdn = document.getElementById("approver-fqdn-select").value;
+  const detailEl = document.getElementById("approver-fqdn-detail");
+  detailEl.innerHTML = `<span class="hint loading-pulse">Loading...</span>`;
+  const res = await fetch(`/api/zones/${state.zone.id}/record-approvers?fqdn=${encodeURIComponent(fqdn)}`);
+  if (!res.ok) { detailEl.innerHTML = `<span class="field-error">Could not load approver info.</span>`; return; }
+  const data = await res.json();
+  if (data.pending_change_id) {
+    detailEl.innerHTML = `<p class="hint">A change is already pending sign-off for this record.</p>`;
+    return;
+  }
+  const checkboxes = (eligibleRecordApprovers || []).map(u => `
+    <label style="display:block; margin:4px 0;">
+      <input type="checkbox" class="approver-check" value="${u.id}" ${data.approvers.some(a => a.id === u.id) ? "checked" : ""}/>
+      ${escapeHtml(u.display_name)} (${escapeHtml(u.username)})
+    </label>`).join("");
+  detailEl.innerHTML = `
+    <p>${data.approvers.length
+      ? `<strong>Current approver(s):</strong> ${data.approvers.map(a => escapeHtml(a.display_name)).join(", ")}`
+      : "No approver set for this record yet — anyone with access can change it without extra sign-off."}</p>
+    ${eligibleRecordApprovers.length ? `
+      <div class="panel">${checkboxes}</div>
+      <button class="btn btn-secondary" id="save-approvers-btn" style="margin-top:10px;">
+        ${data.approvers.length ? "Change approvers" : "Require approval for this record"}
+      </button>` : `<p class="hint">No RECORD_APPROVER users exist yet — ask CloudOps to set one up.</p>`}
+  `;
+  const saveBtn = document.getElementById("save-approvers-btn");
+  if (saveBtn) {
+    saveBtn.addEventListener("click", async () => {
+      const user_ids = Array.from(detailEl.querySelectorAll(".approver-check:checked")).map(cb => parseInt(cb.value, 10));
+      const res2 = await fetch(`/api/zones/${state.zone.id}/record-approvers/propose`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fqdn, user_ids }),
+      });
+      if (!res2.ok) { toast("Could not update approvers.", "error"); return; }
+      const result = await res2.json();
+      toast(
+        result.status === "PENDING"
+          ? "Change proposed — needs the current approver's sign-off before it applies."
+          : "Approvers updated.",
+        "success"
+      );
+      loadApproverDetailForSelectedFqdn();
+    });
+  }
 }
 
 document.getElementById("review-add-another").addEventListener("click", () => showPanel("panel-action"));
