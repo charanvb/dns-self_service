@@ -28,8 +28,26 @@
       <input id="global-serialization-input" type="checkbox" />
       Allow only one DNS operation to execute globally
     </label>
-    <p>Applies when queued DNS execution is enabled. When off, different record sets can run concurrently; the worker still serializes changes to the same record.</p>
+    <p>Zones always execute in parallel with each other; this only controls whether changes WITHIN the
+      same zone (which already always run one-at-a-time) also serialize against every other zone.</p>
     <button id="workflow-settings-save" class="btn btn-primary">Save</button>
+  </div>
+
+  <div class="panel" style="margin-bottom:24px;">
+    <h2>Approval reminders</h2>
+    <p>How long a request may sit awaiting approval before the authoritative approver(s) are re-notified.
+      Checked hourly by the scheduled worker — no redeploy needed to change this.</p>
+    <div style="display:flex; gap:12px; align-items:center;">
+      <label>Reminder interval (hours)</label>
+      <input id="reminder-interval-input" type="number" min="1" max="168" style="width:100px; padding:8px;" />
+    </div>
+    <p class="hint">Auto-expire is reserved for a future release — set a value now if you'd like, it won't be
+      enforced yet.</p>
+    <div style="display:flex; gap:12px; align-items:center;">
+      <label>Auto-expire after (hours, optional)</label>
+      <input id="auto-expire-input" type="number" min="1" max="720" style="width:100px; padding:8px;" />
+    </div>
+    <button id="scheduling-settings-save" class="btn btn-primary" style="margin-top:12px;">Save</button>
   </div>
 
   <div class="panel" style="margin-bottom:24px;">
@@ -107,6 +125,30 @@ document.getElementById("workflow-settings-save").addEventListener("click", asyn
     return;
   }
   toast("Workflow settings updated.", "success");
+});
+
+async function loadSchedulingSettings() {
+  const res = await fetch("/api/admin/scheduling-settings");
+  if (!res.ok) return;
+  const data = await res.json();
+  document.getElementById("reminder-interval-input").value = data.approval_reminder_interval_hours;
+  document.getElementById("auto-expire-input").value = data.approval_auto_expire_hours || "";
+}
+
+document.getElementById("scheduling-settings-save").addEventListener("click", async () => {
+  const approval_reminder_interval_hours = parseInt(document.getElementById("reminder-interval-input").value, 10);
+  const autoExpireRaw = document.getElementById("auto-expire-input").value;
+  const approval_auto_expire_hours = autoExpireRaw ? parseInt(autoExpireRaw, 10) : null;
+  const res = await fetch("/api/admin/scheduling-settings", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ approval_reminder_interval_hours, approval_auto_expire_hours }),
+  });
+  if (!res.ok) {
+    toast("Could not update scheduling settings.", "error");
+    return;
+  }
+  toast("Scheduling settings updated.", "success");
 });
 
 // ---- Policies ----
@@ -308,6 +350,7 @@ document.getElementById("logout-btn").addEventListener("click", async () => {
 
 loadRateLimit();
 loadWorkflowSettings();
+loadSchedulingSettings();
 loadPolicies();
 </script>
 {% endblock %}

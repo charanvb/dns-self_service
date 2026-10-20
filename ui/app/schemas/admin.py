@@ -92,6 +92,18 @@ class WorkflowSettingsUpdateIn(BaseModel):
     global_serialization_enabled: bool
 
 
+class SchedulingSettingsOut(BaseModel):
+    approval_reminder_interval_hours: int
+    # Not enforced yet (deliberately deferred) — stored now so it's ready to
+    # wire up later without another schema/UI change.
+    approval_auto_expire_hours: int | None
+
+
+class SchedulingSettingsUpdateIn(BaseModel):
+    approval_reminder_interval_hours: int = Field(ge=1, le=168)
+    approval_auto_expire_hours: int | None = Field(default=None, ge=1, le=720)
+
+
 class AuditLogOut(BaseModel):
     id: int
     created_at: datetime

@@ -24,7 +24,12 @@ from shared.models.workflows import WorkflowOutbox
 from shared.models.zones import DnsZone, ZoneAdmin
 from shared.policy.rate_limit import DEFAULT_RATE_LIMIT, RATE_LIMIT_CONFIG_KEY
 from shared.validation.registry import SUPPORTED_RECORD_TYPES
-from shared.workflows.notifications import enqueue_request_result
+from shared.workflows.notifications import (
+    APPROVAL_AUTO_EXPIRE_CONFIG_KEY,
+    APPROVAL_REMINDER_INTERVAL_CONFIG_KEY,
+    DEFAULT_APPROVAL_REMINDER_INTERVAL_HOURS,
+    enqueue_request_result,
+)
 
 from ui.app.schemas.admin import (
     AdminRequestOut,
@@ -41,6 +46,8 @@ from ui.app.schemas.admin import (
     RateLimitUpdateIn,
     ReconciliationAbortIn,
     ReconciliationItemOut,
+    SchedulingSettingsOut,
+    SchedulingSettingsUpdateIn,
     WorkflowSettingsOut,
     WorkflowSettingsUpdateIn,
     ZoneAdminAssignmentIn,
@@ -562,6 +569,82 @@ def set_workflow_settings(
         },
     )
     return WorkflowSettingsOut(global_serialization_enabled=body.global_serialization_enabled)
+
+
+# ---- Approval reminder / auto-expire scheduling config ----
+
+@router.get("/scheduling-settings", response_model=SchedulingSettingsOut)
+def get_scheduling_settings(
+    db: Session = Depends(get_session),
+    _user: CurrentUser = Depends(require_roles("CLOUDOPS_ADMIN")),
+):
+    reminder_row = db.get(SystemConfig, APPROVAL_REMINDER_INTERVAL_CONFIG_KEY)
+    expire_row = db.get(SystemConfig, APPROVAL_AUTO_EXPIRE_CONFIG_KEY)
+    try:
+        reminder_hours = int(reminder_row.value) if reminder_row else DEFAULT_APPROVAL_REMINDER_INTERVAL_HOURS
+    except (TypeError, ValueError):
+        reminder_hours = DEFAULT_APPROVAL_REMINDER_INTERVAL_HOURS
+    expire_hours = None
+    if expire_row and expire_row.value:
+        try:
+            expire_hours = int(expire_row.value)
+        except (TypeError, ValueError):
+            expire_hours = None
+    return SchedulingSettingsOut(approval_reminder_interval_hours=reminder_hours, approval_auto_expire_hours=expire_hours)
+
+
+@router.put("/scheduling-settings", response_model=SchedulingSettingsOut)
+def set_scheduling_settings(
+    body: SchedulingSettingsUpdateIn,
+    db: Session = Depends(get_session),
+    user: CurrentUser = Depends(require_roles("CLOUDOPS_ADMIN")),
+):
+    reminder_row = db.get(SystemConfig, APPROVAL_REMINDER_INTERVAL_CONFIG_KEY)
+    if reminder_row is None:
+        db.add(
+            SystemConfig(
+                key=APPROVAL_REMINDER_INTERVAL_CONFIG_KEY,
+                value=str(body.approval_reminder_interval_hours),
+                description="Hours a request may sit PENDING_APPROVAL before approvers are re-notified.",
+            )
+        )
+    else:
+        reminder_row.value = str(body.approval_reminder_interval_hours)
+
+    expire_row = db.get(SystemConfig, APPROVAL_AUTO_EXPIRE_CONFIG_KEY)
+    expire_value = str(body.approval_auto_expire_hours) if body.approval_auto_expire_hours else ""
+    if expire_row is None:
+        db.add(
+            SystemConfig(
+                key=APPROVAL_AUTO_EXPIRE_CONFIG_KEY,
+                value=expire_value,
+                description="Reserved for a future auto-expire feature — not enforced yet.",
+            )
+        )
+    else:
+        expire_row.value = expire_value
+
+    db.add(
+        AuditLog(
+            user_id=user.user_id,
+            action="UPDATE_SCHEDULING_SETTINGS",
+            entity_type="system_config",
+            entity_id=APPROVAL_REMINDER_INTERVAL_CONFIG_KEY,
+            new_value={
+                "approval_reminder_interval_hours": body.approval_reminder_interval_hours,
+                "approval_auto_expire_hours": body.approval_auto_expire_hours,
+            },
+        )
+    )
+    db.commit()
+    logger.info(
+        "scheduling settings updated",
+        extra={"actor_id": user.user_id, "action": "scheduling_settings.updated", "state": "UPDATED"},
+    )
+    return SchedulingSettingsOut(
+        approval_reminder_interval_hours=body.approval_reminder_interval_hours,
+        approval_auto_expire_hours=body.approval_auto_expire_hours,
+    )
 
 
 # ---- Audit logs ----

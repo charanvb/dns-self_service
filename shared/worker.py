@@ -5,7 +5,7 @@ import os
 from shared.database.session import get_session_factory
 from shared.observability import configure_cloud_logging
 from shared.workflows.inventory_sync import run_inventory_sync
-from shared.workflows.notifications import send_pending_notifications
+from shared.workflows.notifications import send_approval_reminders, send_pending_notifications
 
 configure_cloud_logging()
 logger = logging.getLogger("shared.worker")
@@ -13,9 +13,23 @@ logger = logging.getLogger("shared.worker")
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--mode", choices=("inventory-sync", "queue", "notifications"), default="inventory-sync")
+    parser.add_argument("--mode", choices=("inventory-sync", "queue", "notifications", "reminders"), default="inventory-sync")
     parser.add_argument("--request-id", type=int)
     arguments = parser.parse_args()
+
+    if arguments.mode == "reminders":
+        reminded = send_approval_reminders(get_session_factory())
+        notifications_sent = send_pending_notifications(get_session_factory())
+        logger.info(
+            "approval reminder run completed",
+            extra={
+                "action": "notification.reminder_run_completed",
+                "state": "COMPLETED",
+                "reminded_count": reminded,
+                "notification_count": notifications_sent,
+            },
+        )
+        return 0
 
     if arguments.mode == "notifications":
         if arguments.request_id is None:

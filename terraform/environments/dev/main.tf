@@ -37,6 +37,7 @@ module "ui_service" {
     { name = "NOTIFICATION_ZONE_ADMIN_EMAIL", value = var.notification_zone_admin_email },
     { name = "NOTIFICATION_CLOUDOPS_ADMIN_EMAIL", value = var.notification_cloudops_admin_email },
     { name = "NOTIFICATION_JOB_RUN_URL", value = "https://run.googleapis.com/v2/projects/${var.project_id}/locations/${var.region}/jobs/${google_cloud_run_v2_job.request_execution_worker.name}:run" },
+    { name = "EXECUTION_JOB_RUN_URL", value = "https://run.googleapis.com/v2/projects/${var.project_id}/locations/${var.region}/jobs/${google_cloud_run_v2_job.request_execution_worker.name}:run" },
   ]
   secret_env_vars = [
     { name = "DATABASE_URL", secret_id = "db-connection-string" },
@@ -95,6 +96,88 @@ resource "google_cloud_scheduler_job" "inventory_sync" {
         containerOverrides = [{
           name = "worker"
           args = ["-m", "shared.worker", "--mode", "inventory-sync"]
+        }]
+      }
+    }))
+
+    oauth_token {
+      service_account_email = var.application_service_account_email
+      scope                 = "https://www.googleapis.com/auth/cloud-platform"
+    }
+  }
+
+  retry_config {
+    retry_count          = 3
+    min_backoff_duration = "5s"
+    max_backoff_duration = "120s"
+    max_doublings        = 5
+  }
+
+  depends_on = [
+    google_project_iam_member.workflow_scheduler_job_runner,
+  ]
+}
+
+# Safety net in case an immediate post-approval/post-submit trigger failed to
+# fire (e.g. a transient Cloud Run Jobs API error) — catches anything still
+# queued at least once an hour.
+resource "google_cloud_scheduler_job" "execution_catch_up" {
+  name      = "dns-self-service-execution-catch-up-trigger"
+  project   = var.project_id
+  region    = var.region
+  schedule  = "0 * * * *"
+  time_zone = "Etc/UTC"
+
+  http_target {
+    http_method = "POST"
+    uri         = "https://run.googleapis.com/v2/projects/${var.project_id}/locations/${var.region}/jobs/${google_cloud_run_v2_job.request_execution_worker.name}:run"
+    headers     = { "Content-Type" = "application/json" }
+    body = base64encode(jsonencode({
+      overrides = {
+        containerOverrides = [{
+          name = "worker"
+          args = ["-m", "shared.worker", "--mode", "queue"]
+        }]
+      }
+    }))
+
+    oauth_token {
+      service_account_email = var.application_service_account_email
+      scope                 = "https://www.googleapis.com/auth/cloud-platform"
+    }
+  }
+
+  retry_config {
+    retry_count          = 3
+    min_backoff_duration = "5s"
+    max_backoff_duration = "120s"
+    max_doublings        = 5
+  }
+
+  depends_on = [
+    google_project_iam_member.workflow_scheduler_job_runner,
+  ]
+}
+
+# Re-notifies the authoritative approver(s) of requests that have sat
+# PENDING_APPROVAL longer than the configurable reminder interval (see
+# /admin/policies — no redeploy needed to change the interval itself).
+resource "google_cloud_scheduler_job" "approval_reminders" {
+  name      = "dns-self-service-approval-reminders-trigger"
+  project   = var.project_id
+  region    = var.region
+  schedule  = "0 * * * *"
+  time_zone = "Etc/UTC"
+
+  http_target {
+    http_method = "POST"
+    uri         = "https://run.googleapis.com/v2/projects/${var.project_id}/locations/${var.region}/jobs/${google_cloud_run_v2_job.request_execution_worker.name}:run"
+    headers     = { "Content-Type" = "application/json" }
+    body = base64encode(jsonencode({
+      overrides = {
+        containerOverrides = [{
+          name = "worker"
+          args = ["-m", "shared.worker", "--mode", "reminders"]
         }]
       }
     }))

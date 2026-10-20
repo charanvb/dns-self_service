@@ -13,6 +13,12 @@ from sqlalchemy.orm import aliased, sessionmaker
 from shared.models.notifications import NotificationOutbox
 from shared.workflows.job_trigger import trigger_worker_job
 
+APPROVAL_REMINDER_INTERVAL_CONFIG_KEY = "approval_reminder_interval_hours"
+DEFAULT_APPROVAL_REMINDER_INTERVAL_HOURS = 24
+# Placeholder for a future auto-expire feature — not enforced yet (per explicit
+# instruction to leave the actual expiry logic for later), just configurable now.
+APPROVAL_AUTO_EXPIRE_CONFIG_KEY = "approval_auto_expire_hours"
+
 logger = logging.getLogger("workflow.notifications")
 
 _ROLE_EMAIL_ENV = {
@@ -463,3 +469,75 @@ def trigger_execution_now(request_id: int | None = None) -> None:
         ["-m", "shared.worker", "--mode", "queue"],
         {"request_id": request_id},
     )
+
+
+def send_approval_reminders(session_factory: sessionmaker) -> int:
+    """Re-notifies the authoritative approver(s) of requests that have been
+    PENDING_APPROVAL for longer than the configurable reminder interval
+    (default 24h, see admin_policies.html) — at most once per interval per
+    request. Returns the number of requests reminded."""
+    from shared.models.approvals import ApprovalRequest
+    from shared.models.requests import DnsRequest
+    from shared.models.system import SystemConfig
+    from shared.models.zones import DnsZone
+    from shared.policy.approval_gate import resolve_approval_gate
+
+    with session_factory() as session:
+        interval_row = session.get(SystemConfig, APPROVAL_REMINDER_INTERVAL_CONFIG_KEY)
+        try:
+            interval_hours = int(interval_row.value) if interval_row else DEFAULT_APPROVAL_REMINDER_INTERVAL_HOURS
+        except (TypeError, ValueError):
+            interval_hours = DEFAULT_APPROVAL_REMINDER_INTERVAL_HOURS
+        cutoff = datetime.now(timezone.utc) - timedelta(hours=interval_hours)
+
+        pending = session.execute(
+            select(ApprovalRequest, DnsRequest, DnsZone)
+            .join(DnsRequest, DnsRequest.id == ApprovalRequest.request_id)
+            .join(DnsZone, DnsZone.id == ApprovalRequest.zone_id)
+            .where(
+                ApprovalRequest.status == "PENDING",
+                or_(
+                    ApprovalRequest.last_reminded_at.is_(None),
+                    ApprovalRequest.last_reminded_at < cutoff,
+                ),
+                ApprovalRequest.created_at < cutoff,
+            )
+        ).all()
+
+        reminded = 0
+        now = datetime.now(timezone.utc)
+        for approval, request, zone in pending:
+            resolution = resolve_approval_gate(session, zone, request.items)
+            if not resolution.authoritative_user_ids:
+                continue
+            from shared.models.auth import User
+
+            recipients = session.execute(
+                select(User).where(User.id.in_(resolution.authoritative_user_ids))
+            ).scalars().all()
+            age_hours = int((now - approval.created_at).total_seconds() // 3600)
+            message = _email_message(
+                request,
+                zone.zone_name,
+                f"Reminder: this DNS change request has been awaiting your approval for about {age_hours} hours.",
+                request.items,
+                "PENDING_APPROVAL",
+            )
+            for recipient in recipients:
+                enqueue_notification(
+                    session,
+                    request.id,
+                    "APPROVAL_REMINDER",
+                    recipient.email,
+                    f"{request.public_reference} | Reminder: approval still pending",
+                    message,
+                    f"request:{request.id}:reminder:{now.date().isoformat()}:{recipient.id}",
+                )
+            approval.last_reminded_at = now
+            reminded += 1
+        session.commit()
+        logger.info(
+            "approval reminder batch finished",
+            extra={"action": "notification.reminder_batch_finished", "state": "COMPLETED", "reminded_count": reminded},
+        )
+        return reminded
