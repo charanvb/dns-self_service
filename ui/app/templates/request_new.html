@@ -20,13 +20,15 @@
     <div class="step" data-step="review">4. Review &amp; Submit</div>
   </div>
 
-  <!-- Step 1: Zone -->
+  <!-- Step 1: Zone (auto-detected from the FQDN the user types) -->
   <div class="panel" id="panel-zone">
-    <h2>Which zone do you want to change?</h2>
+    <h2>Which domain do you want to change?</h2>
+    <p class="hint" style="margin-top:0;">Type the full domain name (FQDN) of the record you want to create,
+      modify, or delete — we'll automatically find the right DNS zone for it.</p>
     <div class="search-box">
-      <input id="zone-search" type="text" placeholder="Search zones (e.g. example.com)" autocomplete="off" />
-      <div class="search-results" id="zone-results"></div>
+      <input id="fqdn-detect-input" type="text" placeholder="e.g. www.example.com" autocomplete="off" />
     </div>
+    <div id="zone-match-status" style="margin-top:12px;"></div>
     <div id="zone-selected" style="margin-top:16px;"></div>
     <div id="zone-load-status" style="margin-top:12px;"></div>
     <div class="btn-row">
@@ -214,40 +216,52 @@ function escapeHtml(str) {
   ));
 }
 
-// ---- Step 1: zone search ----
-const zoneSearchInput = document.getElementById("zone-search");
-const zoneResults = document.getElementById("zone-results");
+// ---- Step 1: zone auto-detect from the typed FQDN ----
+const fqdnDetectInput = document.getElementById("fqdn-detect-input");
 
-const runZoneSearch = debounce(async (q) => {
-  if (!q.trim()) { zoneResults.classList.remove("open"); return; }
-  const res = await fetch("/api/zones?search=" + encodeURIComponent(q) + "&page_size=15");
-  const data = await res.json();
-  zoneResults.innerHTML = "";
-  if (data.items.length === 0) {
-    zoneResults.innerHTML = '<div class="search-result-empty">No zones found</div>';
-  } else {
-    data.items.forEach(z => {
-      const div = document.createElement("div");
-      div.className = "search-result-item";
-      div.innerHTML = `<span>${escapeHtml(z.zone_name)}</span>` + (z.requires_approval ? '<span class="badge">Approval required</span>' : "");
-      div.addEventListener("click", () => selectZone(z));
-      zoneResults.appendChild(div);
+const runZoneMatch = debounce(async (fqdn) => {
+  const statusEl = document.getElementById("zone-match-status");
+  const typed = fqdn.trim();
+  if (!typed) { statusEl.innerHTML = ""; return; }
+  statusEl.innerHTML = `<span class="hint loading-pulse">Looking up the zone for '${escapeHtml(typed)}'...</span>`;
+  try {
+    const res = await fetch("/api/zones/match?fqdn=" + encodeURIComponent(typed));
+    if (!res.ok) throw new Error("lookup failed");
+    const data = await res.json();
+    if (!data.zone) {
+      statusEl.innerHTML =
+        `<div class="form-error" style="display:block;">` +
+        `This domain isn't managed by DNS Self-Service yet. Need it onboarded? ` +
+        `Contact CloudOps at <a href="mailto:${SUPPORT_EMAIL}">${SUPPORT_EMAIL}</a>.</div>`;
+      return;
+    }
+    statusEl.innerHTML = "";
+    selectZone(data.zone, typed);
+  } catch (e) {
+    statusEl.innerHTML = `<span class="field-error">Could not look up this domain. <a href="#" id="retry-match">Retry</a></span>`;
+    document.getElementById("retry-match").addEventListener("click", (ev) => {
+      ev.preventDefault();
+      runZoneMatch(typed);
     });
   }
-  zoneResults.classList.add("open");
-}, 250);
+}, 350);
 
-zoneSearchInput.addEventListener("input", (e) => runZoneSearch(e.target.value));
-document.addEventListener("click", (e) => {
-  if (!e.target.closest(".search-box")) zoneResults.classList.remove("open");
-});
+fqdnDetectInput.addEventListener("input", (e) => runZoneMatch(e.target.value));
 
-function selectZone(zone) {
+function selectZone(zone, typedFqdn) {
   state.zone = zone;
-  zoneResults.classList.remove("open");
-  zoneSearchInput.value = "";
+  // Remember what the user actually typed so the CREATE step can prefill the
+  // label automatically instead of making them re-enter the same name.
+  const zoneApexClean = zone.zone_name.replace(/\.$/, "").toLowerCase();
+  const typedClean = (typedFqdn || "").replace(/\.$/, "").toLowerCase();
+  state.prefillLabel = typedClean && typedClean !== zoneApexClean && typedClean.endsWith("." + zoneApexClean)
+    ? typedClean.slice(0, -(zoneApexClean.length + 1))
+    : "";
+  fqdnDetectInput.value = "";
   document.getElementById("zone-selected").innerHTML =
-    `<span class="selected-zone-chip">${escapeHtml(zone.zone_name)} <button id="zone-clear">&times;</button></span>`;
+    `<span class="selected-zone-chip">${escapeHtml(zone.zone_name)}` +
+    (zone.requires_approval ? ' <span class="badge">Approval required</span>' : "") +
+    ` <button id="zone-clear">&times;</button></span>`;
   document.getElementById("zone-clear").addEventListener("click", () => {
     if (state.items.length > 0) {
       toast("This request already has changes for " + state.zone.zone_name + ". Submit or remove them before picking a different zone.", "error");
@@ -267,18 +281,30 @@ async function loadLiveRecords() {
   state.liveRecordsLoading = true;
   document.getElementById("zone-next").disabled = true;
   const statusEl = document.getElementById("zone-load-status");
-  statusEl.innerHTML = `<span class="hint loading-pulse">\u23f3 Loading records live from Micetro for this zone \u2014 this can take a moment for large zones...</span>`;
+  const startedAt = Date.now();
+  statusEl.innerHTML =
+    `<span class="hint">Loading records live from Micetro for this zone...</span>` +
+    `<div class="progress-bar"><div class="progress-bar-fill"></div></div>` +
+    `<span class="hint" id="zone-load-elapsed">This can take a moment for large zones — please don't navigate away.</span>`;
+  // After 10s, make it explicit this is still working (not stuck) rather than
+  // leaving the user guessing whether to refresh.
+  const slowNoticeTimer = setTimeout(() => {
+    const elapsedEl = document.getElementById("zone-load-elapsed");
+    if (elapsedEl) elapsedEl.textContent = "Still loading — large zones can take up to a minute. Please keep this tab open.";
+  }, 10000);
   try {
     const res = await fetch(`/api/zones/${state.zone.id}/live-records`);
     if (!res.ok) throw new Error("fetch failed");
     const data = await res.json();
     state.liveRecords = data.items;
-    statusEl.innerHTML = `<span class="hint">\u2705 Loaded ${data.total} record(s) live from Micetro.</span>`;
+    const seconds = ((Date.now() - startedAt) / 1000).toFixed(1);
+    statusEl.innerHTML = `<span class="hint">\u2705 Loaded ${data.total} record(s) live from Micetro (${seconds}s).</span>`;
     document.getElementById("zone-next").disabled = false;
   } catch (e) {
     statusEl.innerHTML = `<span class="field-error">Could not load records from Micetro. <a href="#" id="retry-load">Retry</a></span>`;
     document.getElementById("retry-load").addEventListener("click", (ev) => { ev.preventDefault(); loadLiveRecords(); });
   } finally {
+    clearTimeout(slowNoticeTimer);
     state.liveRecordsLoading = false;
   }
 }
@@ -287,6 +313,7 @@ document.getElementById("zone-next").addEventListener("click", () => {
   document.getElementById("action-zone-name").textContent = state.zone.zone_name;
   showPanel("panel-action");
 });
+
 
 // ---- Step 2: action ----
 document.querySelectorAll(".action-choice").forEach(el => {
@@ -308,6 +335,10 @@ document.getElementById("action-back").addEventListener("click", () => {
 document.getElementById("action-next").addEventListener("click", () => {
   if (state.action === "CREATE") {
     renderTypeChips();
+    // Prefill the label with whatever the user originally typed on step 1
+    // (only the first time — don't clobber something they've since edited).
+    const labelInput = document.getElementById("create-label");
+    if (state.prefillLabel && !labelInput.value) labelInput.value = state.prefillLabel;
     updateFqdnPreview();
     showPanel("panel-create");
   } else {
@@ -395,7 +426,8 @@ function checkCreateDuplicate(fqdn) {
   // legitimately live at the apex) — mirrors the backend rule.
   const zoneApexClean = state.zone.zone_name.replace(/\.$/, "").toLowerCase();
   if (fqdnClean === zoneApexClean && state.selectedCreateType !== "TXT") {
-    warnEl.textContent = "Changes to the zone apex are not allowed via self-service (TXT is the only exception).";
+    warnEl.textContent = "This is the zone root — NS/SOA records there are protected for stability. "
+      + "TXT records (SPF, DMARC, domain verification) ARE allowed at the root.";
     warnEl.style.display = "block";
     addBtn.disabled = true;
     return;
@@ -570,7 +602,7 @@ function renderTxtEntries() {
         </div>
         <div class="full">
           <label>${entry.isNew ? "New TXT value" : "TXT Value"}</label>
-          <textarea class="txt-text-input" rows="2" placeholder="v=spf1 include:example.com -all">${escapeHtml(entry.text)}</textarea>
+          <textarea class="txt-text-input" rows="2" placeholder="Any text value is allowed, e.g. v=spf1 include:example.com -all">${escapeHtml(entry.text)}</textarea>
         </div>
       </div>`;
     row.querySelector(".txt-ttl-input").addEventListener("input", (e) => {
@@ -739,15 +771,23 @@ function renderReview() {
 
     const kvs = [];
     kvs.push(`<span class="kv"><b>TTL</b> <span class="val">${escapeHtml(item.ttl)}</span></span>`);
+    let diffHtml = "";
     if (item.action === "DELETE") {
       kvs.push(`<span class="kv"><b>Current value</b> <span class="val">${escapeHtml(item._display.previousValue)}</span></span>`);
+    } else if (item.action === "MODIFY") {
+      // Side-by-side old -> new instead of two separate key/value lines, so
+      // it's obvious at a glance exactly what's changing before submitting.
+      const [fieldName, newValue] = Object.entries(item.value || {})[0] || [null, ""];
+      if (fieldName) kvs.push(`<span class="kv"><b>${escapeHtml(fieldLabel(item.record_type, fieldName))}</b></span>`);
+      const previousValue = (item._display && item._display.previousValue) || "";
+      diffHtml = `<div class="value-diff">` +
+        `<span class="diff-old">${escapeHtml(previousValue)}</span>` +
+        `<span class="diff-arrow">&rarr;</span>` +
+        `<span class="diff-new">${escapeHtml(newValue)}</span></div>`;
     } else {
       Object.entries(item.value || {}).forEach(([k, v]) => {
         kvs.push(`<span class="kv"><b>${escapeHtml(fieldLabel(item.record_type, k))}</b> <span class="val">${escapeHtml(v)}</span></span>`);
       });
-      if (item.action === "MODIFY" && item._display && item._display.previousValue) {
-        kvs.push(`<span class="kv"><b>Was</b> <span class="val">${escapeHtml(item._display.previousValue)}</span></span>`);
-      }
     }
 
     row.innerHTML = `
@@ -758,6 +798,7 @@ function renderReview() {
           <span class="details-fqdn">${escapeHtml(item.fqdn)}</span>
         </div>
         <div class="details-fields">${kvs.join("")}</div>
+        ${diffHtml}
       </div>`;
     const removeBtn = document.createElement("button");
     removeBtn.className = "remove-btn";

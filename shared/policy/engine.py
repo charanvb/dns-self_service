@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from shared.models.policies import DnsPolicy, PolicyRule
 from shared.models.zones import DnsZone
+from shared.support import contact_support
 
 
 @dataclass
@@ -50,7 +51,10 @@ class PolicyEngine:
         if zone.requires_approval:
             result.requires_approval = True
             result.matched_policies.append("zone_requires_approval")
-            result.reasons.append(f"Zone '{zone.zone_name}' requires Zone Admin approval for all requests.")
+            result.reasons.append(
+                f"Changes to '{zone.zone_name}' always need Zone Admin sign-off — your request has been "
+                "sent for review and you'll be notified once it's approved or rejected."
+            )
 
         for rule in self._active_rules():
             if rule.rule_type == "restricted_record_type":
@@ -60,12 +64,14 @@ class PolicyEngine:
                     if rule.config.get("action", "REQUIRE_APPROVAL") == "REJECT":
                         result.allowed = False
                         result.reasons.append(
-                            f"Record type {record_type} is restricted by policy '{policy_name}'."
+                            f"{record_type} records aren't allowed through self-service here (policy "
+                            f"'{policy_name}'). {contact_support('To request this change,')}"
                         )
                     else:
                         result.requires_approval = True
                         result.reasons.append(
-                            f"Record type {record_type} requires approval per policy '{policy_name}'."
+                            f"{record_type} records need Zone Admin approval here (policy '{policy_name}') — "
+                            "your request has been sent for review."
                         )
                     result.matched_policies.append(policy_name)
 

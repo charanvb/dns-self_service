@@ -176,8 +176,9 @@ def enqueue_submission_notifications(session, request, zone, requires_approval: 
 def enqueue_request_decision(
     session, request, zone_name: str, decision: str, items: list, reason: str | None = None
 ) -> None:
-    approved = decision == "APPROVED"
-    verb = "approved" if approved else "rejected"
+    verb = {"APPROVED": "approved", "REJECTED": "rejected", "CANCELLED": "cancelled"}.get(
+        decision, decision.lower()
+    )
     request_id = request.id
     reference = request.public_reference
     enqueue_notification(

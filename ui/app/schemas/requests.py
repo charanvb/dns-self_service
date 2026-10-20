@@ -81,3 +81,9 @@ class RequestOut(BaseModel):
     policy_reasons: list[str] = Field(default_factory=list)
     approval_request_id: int | None = None
     approval_status: str | None = None
+    # Why the request was rejected/cancelled/failed — shown prominently on
+    # the detail page instead of being buried in the audit log.
+    failure_reason: str | None = None
+    # True only for the requestor, only while the request is still awaiting
+    # approval — drives whether the "Cancel request" button is shown.
+    can_cancel: bool = False

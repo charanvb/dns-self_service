@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% block title %}Reconciliation — DNS Self-Service{% endblock %}
+{% block body %}
+<div class="topbar">
+  <div class="brand"><span class="logo-dot"></span> DNS Self-Service</div>
+  <div class="user-menu">
+    <span>{{ username }}</span>
+    <button id="logout-btn">Logout</button>
+  </div>
+</div>
+
+<div class="page">
+  <a class="back-link" href="/dashboard">&larr; Back to dashboard</a>
+  <h1 class="welcome">Reconciliation</h1>
+  <p>Items whose outcome after execution was uncertain (timeout, server error, or a state mismatch) —
+    compare the live Micetro state against what was requested, then retry or abort.</p>
+
+  <div id="content"></div>
+</div>
+
+<script src="/static/js/record-types.js"></script>
+<script>
+function escapeHtml(str) {
+  return String(str == null ? "" : str).replace(/[&<>"']/g, (c) => (
+    { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]
+  ));
+}
+
+const LIVE_STATUS_LABELS = {
+  MATCHES_EXPECTED: "Live state matches what was expected",
+  CHANGED: "Live state differs from what was expected",
+  NOT_FOUND: "No matching record found live in Micetro",
+  LOOKUP_FAILED: "Could not look up live state — check Micetro connectivity",
+};
+
+async function load() {
+  const el = document.getElementById("content");
+  const res = await fetch("/api/admin/reconciliation");
+  if (!res.ok) {
+    el.innerHTML = `<div class="empty-state">Could not load reconciliation items.</div>`;
+    return;
+  }
+  const items = await res.json();
+  if (items.length === 0) {
+    el.innerHTML = `<div class="empty-state">Nothing needs reconciliation right now. ✅</div>`;
+    return;
+  }
+  el.innerHTML = items.map(i => `
+    <div class="reconcile-card" data-item-id="${i.item_id}">
+      <div class="details-head">
+        <span class="action-badge ${escapeHtml(i.action.toLowerCase())}">${escapeHtml(i.action)}</span>
+        <span class="record-type-badge" data-type="${escapeHtml(i.record_type)}">${escapeHtml(i.record_type)}</span>
+        <span class="details-fqdn">${escapeHtml(i.fqdn)}</span>
+        <a href="/requests/${i.request_id}" style="margin-left:auto;font-size:0.82rem;">${escapeHtml(i.request_reference)} →</a>
+      </div>
+      <p class="hint" style="margin-top:4px;">Zone ${escapeHtml(i.zone_name)} · queued since ${new Date(i.created_at).toLocaleString()}</p>
+      ${i.error_message ? `<div class="error-banner">${escapeHtml(i.error_message)}</div>` : ""}
+      <div class="value-diff" style="margin-top:10px;">
+        <span class="diff-old">Expected: ${escapeHtml(i.expected_value ?? "(none — new record)")}</span>
+        <span class="diff-arrow">vs. live:</span>
+        <span class="diff-new">${escapeHtml(i.live_value ?? "(not found)")}</span>
+      </div>
+      <p style="margin-top:8px;">
+        <span class="live-status ${escapeHtml(i.live_status)}">${escapeHtml(LIVE_STATUS_LABELS[i.live_status] || i.live_status)}</span>
+      </p>
+      <div class="actions">
+        <button class="btn btn-primary retry-btn">Retry</button>
+        <button class="btn btn-secondary abort-btn">Abort</button>
+      </div>
+    </div>`).join("");
+
+  el.querySelectorAll(".retry-btn").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      const card = btn.closest(".reconcile-card");
+      const itemId = card.dataset.itemId;
+      if (!confirm("Retry this item? Only do this if the live state comparison above confirms it's safe.")) return;
+      const res = await fetch(`/api/admin/reconciliation/${itemId}/retry`, { method: "POST" });
+      if (!res.ok) { alert("Could not retry this item."); return; }
+      load();
+    });
+  });
+  el.querySelectorAll(".abort-btn").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      const card = btn.closest(".reconcile-card");
+      const itemId = card.dataset.itemId;
+      const reason = prompt("Reason for aborting this item (required):");
+      if (!reason) return;
+      const res = await fetch(`/api/admin/reconciliation/${itemId}/abort`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reason }),
+      });
+      if (!res.ok) { alert("Could not abort this item."); return; }
+      load();
+    });
+  });
+}
+
+document.getElementById("logout-btn").addEventListener("click", async () => {
+  await fetch("/auth/logout", { method: "POST" });
+  window.location.href = "/login";
+});
+
+load();
+</script>
+{% endblock %}

@@ -12,9 +12,13 @@ _MAX_HOSTNAME_LEN = 253
 def validate(value: dict) -> dict:
     target = str(value.get("target", "")).strip()
     if not target:
-        raise ValidationError("target", "Target is required")
+        raise ValidationError("target", "Enter the domain name this record should point to, e.g. backend.example.com")
     if len(target) > _MAX_HOSTNAME_LEN:
-        raise ValidationError("target", f"Target exceeds {_MAX_HOSTNAME_LEN} characters")
+        raise ValidationError("target", f"That target is too long (max {_MAX_HOSTNAME_LEN} characters) — shorten it.")
     if not _HOSTNAME_RE.match(target):
-        raise ValidationError("target", f"'{target}' is not a valid DNS name")
+        raise ValidationError(
+            "target",
+            f"'{target}' isn't a valid domain name. Enter a plain hostname only — no http://, paths, "
+            "or ports — e.g. backend.example.com",
+        )
     return {"target": target}

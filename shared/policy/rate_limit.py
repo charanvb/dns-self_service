@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from shared.models.requests import DnsRequest
 from shared.models.system import SystemConfig
+from shared.support import contact_support
 
 RATE_LIMIT_CONFIG_KEY = "requestor_rate_limit_per_24h"
 DEFAULT_RATE_LIMIT = 2
@@ -18,8 +19,9 @@ class RateLimitExceeded(Exception):
     def __init__(self, limit: int):
         self.limit = limit
         super().__init__(
-            f"You've reached the limit of {limit} DNS request(s) per 24 hours. "
-            "For urgent/additional changes today, please use Micetro directly."
+            f"You've submitted {limit} DNS request(s) in the last 24 hours, which is today's limit. "
+            "If you have more than one change, combine them into a single request instead of several. "
+            f"{contact_support('For an urgent exception,')}"
         )
 
 

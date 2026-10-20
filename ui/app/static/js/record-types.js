@@ -1,10 +1,15 @@
 // Shared between request_new.html (wizard) and request_detail.html (view) so
 // record-type field labels stay in sync in exactly one place.
+const SUPPORT_EMAIL = "Ul_cloudops@hcltech.com";
 const FIELD_DEFS = {
   A: [{ name: "ipv4", label: "IPv4 Address", placeholder: "10.10.10.10" }],
   AAAA: [{ name: "ipv6", label: "IPv6 Address", placeholder: "2001:db8::1" }],
   CNAME: [{ name: "target", label: "Target (FQDN)", placeholder: "backend.example.com" }],
-  TXT: [{ name: "text", label: "TXT Value", placeholder: "v=spf1 include:example.com -all", textarea: true }],
+  TXT: [{
+    name: "text", label: "TXT Value", textarea: true,
+    // SPF is just ONE example of a TXT value, not a requirement — any text is valid.
+    placeholder: "Any text value is allowed, e.g. v=spf1 include:example.com -all",
+  }],
 };
 const RECORD_TYPES = Object.keys(FIELD_DEFS);
 

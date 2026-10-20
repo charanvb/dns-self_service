@@ -109,3 +109,43 @@ class AuditLogOut(BaseModel):
 class AuditLogPageOut(BaseModel):
     items: list[AuditLogOut]
     total: int
+
+
+class AdminRequestOut(BaseModel):
+    id: int
+    reference: str
+    zone_id: int
+    zone_name: str
+    requestor: str
+    status: str
+    justification: str | None
+    failure_reason: str | None
+    created_at: datetime
+    item_count: int
+
+
+class AdminRequestPageOut(BaseModel):
+    items: list[AdminRequestOut]
+    total: int
+
+
+class ReconciliationItemOut(BaseModel):
+    item_id: int
+    request_id: int
+    request_reference: str
+    zone_name: str
+    action: str
+    record_type: str
+    fqdn: str
+    ttl: int | None
+    requested_value: dict | None
+    expected_value: str | None
+    live_value: str | None
+    # One of MATCHES_EXPECTED / CHANGED / NOT_FOUND / LOOKUP_FAILED
+    live_status: str
+    error_message: str | None
+    created_at: datetime
+
+
+class ReconciliationAbortIn(BaseModel):
+    reason: str = Field(max_length=1000)

@@ -35,6 +35,41 @@ def search_zones(
     }
 
 
+@router.get("/match")
+def match_zone_by_fqdn(
+    fqdn: str = Query(..., min_length=1, max_length=255),
+    db: Session = Depends(get_session),
+    _user=Depends(get_current_user),
+):
+    """Resolves the full domain name a user typed to the most specific active
+    zone we manage (longest matching suffix) — lets the request wizard skip
+    manual zone hunting entirely. Returns {"zone": null} if nothing matches,
+    so the caller can clearly tell the user this domain isn't onboarded."""
+    fqdn_clean = fqdn.strip().rstrip(".").lower()
+    if not fqdn_clean:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Enter a domain name")
+
+    # Every suffix of the typed name is a candidate zone (e.g. "www.api.example.com"
+    # -> "www.api.example.com", "api.example.com", "example.com", "com") — an
+    # indexed equality lookup against each candidate, instead of a full table scan.
+    labels = fqdn_clean.split(".")
+    candidates = [".".join(labels[i:]) for i in range(len(labels))]
+
+    rows = db.execute(
+        select(DnsZone).where(
+            DnsZone.is_active.is_(True),
+            func.lower(func.rtrim(DnsZone.zone_name, ".")).in_(candidates),
+        )
+    ).scalars().all()
+    if not rows:
+        return {"zone": None}
+
+    best = max(rows, key=lambda z: len(z.zone_name))
+    return {
+        "zone": {"id": best.id, "zone_name": best.zone_name, "requires_approval": best.requires_approval},
+    }
+
+
 @router.get("/{zone_id}/live-records")
 def live_zone_records(
     zone_id: int,

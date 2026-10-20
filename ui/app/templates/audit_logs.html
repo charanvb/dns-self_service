@@ -15,7 +15,7 @@
   <p>Append-only trail of who changed what, when, and why. Expand a row to see the before/after values.</p>
 
   <div class="panel" style="margin-bottom:20px;">
-    <div style="display:flex; flex-wrap:wrap; gap:12px;">
+    <div class="filter-row">
       <div class="search-box" style="max-width:220px;">
         <input id="f-action" type="text" placeholder="Action (e.g. EXECUTE_CREATE)" autocomplete="off" />
       </div>
@@ -33,6 +33,10 @@
       </div>
       <div class="search-box" style="max-width:200px;">
         <input id="f-date-to" type="datetime-local" />
+      </div>
+      <div class="export-links">
+        <a id="export-csv" href="#">Export CSV</a>
+        <a id="export-json" href="#">Export JSON</a>
       </div>
     </div>
   </div>
@@ -56,7 +60,7 @@ function escapeHtml(str) {
   ));
 }
 
-function buildQuery() {
+function buildFilterParams() {
   const params = new URLSearchParams();
   const action = document.getElementById("f-action").value.trim();
   const entityType = document.getElementById("f-entity-type").value.trim();
@@ -70,9 +74,20 @@ function buildQuery() {
   if (requestId) params.set("request_id", requestId);
   if (dateFrom) params.set("date_from", dateFrom);
   if (dateTo) params.set("date_to", dateTo);
+  return params;
+}
+
+function buildQuery() {
+  const params = buildFilterParams();
   params.set("page", page);
   params.set("page_size", pageSize);
   return params.toString();
+}
+
+function updateExportLinks() {
+  const params = buildFilterParams();
+  document.getElementById("export-csv").href = "/api/admin/audit-logs/export?format=csv&" + params.toString();
+  document.getElementById("export-json").href = "/api/admin/audit-logs/export?format=json&" + params.toString();
 }
 
 async function loadAuditLogs() {
@@ -130,7 +145,7 @@ async function loadAuditLogs() {
   document.getElementById("next-page").addEventListener("click", () => { if (page < totalPages) { page++; loadAuditLogs(); } });
 }
 
-function resetAndLoad() { page = 1; loadAuditLogs(); }
+function resetAndLoad() { page = 1; loadAuditLogs(); updateExportLinks(); }
 
 ["f-action", "f-entity-type", "f-username", "f-request-id"].forEach(id => {
   document.getElementById(id).addEventListener("input", debounce(resetAndLoad, 300));
@@ -145,5 +160,6 @@ document.getElementById("logout-btn").addEventListener("click", async () => {
 });
 
 loadAuditLogs();
+updateExportLinks();
 </script>
 {% endblock %}

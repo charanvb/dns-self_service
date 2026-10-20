@@ -686,6 +686,8 @@ h1.welcome {
 .status-badge.COMPLETED { background: #d9f2e3; color: var(--success); }
 .status-badge.FAILED, .status-badge.REJECTED { background: #fdecea; color: var(--danger); }
 .status-badge.PARTIAL_FAILURE { background: #fff3cd; color: #8a6d00; }
+.status-badge.NEEDS_RECONCILIATION { background: #fdf3e3; color: var(--type-txt); }
+.status-badge.CANCELLED { background: #eef0f4; color: var(--text-muted); }
 
 .toast {
   position: fixed;
@@ -749,5 +751,106 @@ tr.audit-details td pre {
   overflow-x: auto;
   margin: 4px 0 12px;
 }
+
+/* App-wide footer — CloudOps contact, shown on every page */
+.app-footer {
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  padding: 18px 24px 28px;
+}
+.app-footer a { color: var(--brand-blue); font-weight: 600; text-decoration: none; }
+.app-footer a:hover { text-decoration: underline; }
+
+/* Indeterminate progress bar — used wherever a live Micetro call may take a
+   noticeable amount of time (full zone loads, reconciliation lookups). */
+.progress-bar {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: #e2e5eb;
+  overflow: hidden;
+  margin: 10px 0 6px;
+}
+.progress-bar .progress-bar-fill {
+  width: 40%;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--brand-blue);
+  animation: progress-indeterminate 1.1s ease-in-out infinite;
+}
+@keyframes progress-indeterminate {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(250%); }
+}
+
+/* Rejection/cancellation reason banner on the request detail page */
+.reason-banner {
+  background: #fdecea;
+  border: 1px solid #f3c6c0;
+  border-radius: 8px;
+  padding: 14px 16px;
+  margin: 16px 0;
+}
+.reason-banner strong { color: var(--danger); }
+.reason-banner.cancelled { background: #eef0f4; border-color: var(--border); }
+.reason-banner.cancelled strong { color: var(--text-muted); }
+
+/* Old → New side-by-side diff for MODIFY items */
+.value-diff {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 0.82rem;
+}
+.value-diff .diff-old, .value-diff .diff-new {
+  font-family: var(--mono);
+  padding: 3px 8px;
+  border-radius: 6px;
+}
+.value-diff .diff-old { background: #fdecea; color: var(--danger); text-decoration: line-through; }
+.value-diff .diff-new { background: #d9f2e3; color: var(--success); }
+.value-diff .diff-arrow { color: var(--text-muted); }
+
+/* Admin filter rows (global requests view, reconciliation dashboard) */
+.filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+.filter-row .search-box { max-width: 220px; }
+.export-links { display: flex; gap: 10px; margin-left: auto; }
+.export-links a {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--brand-blue);
+  text-decoration: none;
+  padding: 7px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.export-links a:hover { background: #f4f6f9; }
+
+.reconcile-card {
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px 18px;
+  margin-bottom: 12px;
+}
+.reconcile-card .live-status {
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 999px;
+}
+.reconcile-card .live-status.MATCHES_EXPECTED { background: #d9f2e3; color: var(--success); }
+.reconcile-card .live-status.CHANGED { background: #fff3cd; color: #8a6d00; }
+.reconcile-card .live-status.NOT_FOUND { background: #fdecea; color: var(--danger); }
+.reconcile-card .live-status.LOOKUP_FAILED { background: #eef0f4; color: var(--text-muted); }
+.reconcile-card .actions { display: flex; gap: 10px; margin-top: 12px; }
+
 
 

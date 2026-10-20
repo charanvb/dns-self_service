@@ -13,9 +13,13 @@ _PRINTABLE_ASCII_RE = re.compile(r"^[\x20-\x7E]*$")
 def validate(value: dict) -> dict:
     text = str(value.get("text", ""))
     if not text:
-        raise ValidationError("text", "TXT value is required")
+        raise ValidationError("text", "Enter the text value for this record (e.g. an SPF, DKIM, or verification string)")
     if len(text) > _MAX_LEN:
-        raise ValidationError("text", f"TXT value exceeds {_MAX_LEN} characters")
+        raise ValidationError("text", f"TXT value is too long (max {_MAX_LEN} characters) — shorten it.")
     if not _PRINTABLE_ASCII_RE.match(text):
-        raise ValidationError("text", "TXT value contains non-printable or non-ASCII characters")
+        raise ValidationError(
+            "text",
+            "TXT value can only contain standard keyboard characters (letters, numbers, punctuation) — "
+            "remove any special/non-English characters, emoji, or line breaks.",
+        )
     return {"text": text}

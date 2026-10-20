@@ -17,8 +17,13 @@ from shared.policy.rate_limit import RateLimitExceeded, check_request_rate_limit
 from shared.validation.common import ValidationError, validate_fqdn, validate_ttl
 from shared.validation.registry import SUPPORTED_RECORD_TYPES, validate_record_value
 from shared.workflows.references import allocate_request_reference
-from shared.workflows.notifications import enqueue_submission_notifications, trigger_submission_notification_delivery
+from shared.workflows.notifications import (
+    enqueue_request_decision,
+    enqueue_submission_notifications,
+    trigger_submission_notification_delivery,
+)
 from shared.workflows.queue import enqueue_request_items
+from shared.support import SUPPORT_EMAIL, contact_support
 
 from ui.app.schemas import CreateRequestIn, RequestItemOut, RequestOut
 
@@ -44,7 +49,10 @@ def create_request(
 ):
     zone = db.get(DnsZone, body.zone_id)
     if zone is None or not zone.is_active:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Zone not found")
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND,
+            "This domain isn't managed by DNS Self-Service. " + contact_support("To get it onboarded,"),
+        )
 
     try:
         check_request_rate_limit(db, user.user_id, user.roles)
@@ -103,8 +111,9 @@ def create_request(
             if is_apex and item.record_type != "TXT":
                 raise ValidationError(
                     "fqdn",
-                    "Changes to the zone apex record are not allowed via self-service "
-                    "(TXT records are the only exception). Contact your DNS/CloudOps team directly.",
+                    f"'{fqdn_raw}' is the root domain itself — NS/SOA records there are protected for "
+                    "stability. TXT records (SPF, DMARC, domain verification) ARE allowed at the root. "
+                    f"For anything else at the root, contact CloudOps at {SUPPORT_EMAIL}.",
                 )
 
             expected_current_value = None
@@ -166,8 +175,8 @@ def create_request(
                     if spf_exists:
                         raise ValidationError(
                             "value",
-                            f"An SPF record already exists for '{fqdn_raw}'. Only one SPF record is "
-                            "allowed per name — use a Modify request to change it instead.",
+                            f"'{fqdn_raw}' already has an SPF record, and only one is allowed per name — "
+                            "use a Modify request to change the existing one instead of creating a new one.",
                         )
             else:
                 # MODIFY / DELETE must reference a live Micetro record, fetched
@@ -207,8 +216,8 @@ def create_request(
                         if spf_exists:
                             raise ValidationError(
                                 "value",
-                                f"An SPF record already exists for '{fqdn_raw}'. Only one SPF record is "
-                                "allowed per name.",
+                                f"'{fqdn_raw}' already has a different SPF record, and only one is "
+                                "allowed per name — edit that one instead.",
                             )
 
             item_rows.append(
@@ -355,4 +364,79 @@ def get_request(
         items=[RequestItemOut.from_model(r) for r in request_row.items],
         approval_request_id=latest_approval.id if latest_approval else None,
         approval_status=latest_approval.status if latest_approval else None,
+        failure_reason=request_row.failure_reason,
+        can_cancel=is_owner and request_row.status == "PENDING_APPROVAL",
+    )
+
+
+@router.post("/{request_id}/cancel", response_model=RequestOut)
+def cancel_request(
+    request_id: int,
+    db: Session = Depends(get_session),
+    user: CurrentUser = Depends(get_current_user),
+):
+    """Lets the original requestor withdraw a request that's still waiting
+    for Zone Admin approval — nothing has been queued for execution yet at
+    that stage, so this is a pure bookkeeping change (no Micetro call)."""
+    request_row = db.execute(
+        select(DnsRequest).where(DnsRequest.id == request_id).with_for_update()
+    ).scalar_one_or_none()
+    if request_row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Request not found")
+    if request_row.requestor_id != user.user_id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the requestor can cancel this request")
+    if request_row.status != "PENDING_APPROVAL":
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Only requests still awaiting approval can be cancelled. "
+            "Once a request is approved it's already queued for execution.",
+        )
+
+    request_row.status = "CANCELLED"
+    request_row.failure_reason = "Cancelled by requestor."
+    approval = db.execute(
+        select(ApprovalRequest)
+        .where(ApprovalRequest.request_id == request_id, ApprovalRequest.status == "PENDING")
+        .with_for_update()
+    ).scalar_one_or_none()
+    if approval is not None:
+        approval.status = "CANCELLED"
+    for item in request_row.items:
+        item.status = "SKIPPED"
+
+    zone = db.get(DnsZone, request_row.zone_id)
+    if zone is not None:
+        enqueue_request_decision(
+            db, request_row, zone.zone_name, "CANCELLED", request_row.items, request_row.failure_reason
+        )
+    db.add(
+        AuditLog(
+            request_id=request_row.id,
+            user_id=user.user_id,
+            action="CANCEL_REQUEST",
+            entity_type="dns_request",
+            entity_id=str(request_row.id),
+            new_value={"status": "CANCELLED"},
+        )
+    )
+    db.commit()
+    db.refresh(request_row)
+    logger.info(
+        "DNS request cancelled by requestor",
+        extra={
+            "request_id": request_row.id,
+            "actor_id": user.user_id,
+            "action": "dns_request.cancelled",
+            "state": request_row.status,
+        },
+    )
+    return RequestOut(
+        id=request_row.id,
+        reference=request_row.public_reference,
+        zone_id=request_row.zone_id,
+        status=request_row.status,
+        justification=request_row.justification,
+        items=[RequestItemOut.from_model(r) for r in request_row.items],
+        failure_reason=request_row.failure_reason,
+        can_cancel=False,
     )

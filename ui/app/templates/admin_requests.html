@@ -1,0 +1,155 @@
+{% extends "base.html" %}
+{% block title %}All Requests — DNS Self-Service{% endblock %}
+{% block body %}
+<div class="topbar">
+  <div class="brand"><span class="logo-dot"></span> DNS Self-Service</div>
+  <div class="user-menu">
+    <span>{{ username }}</span>
+    <button id="logout-btn">Logout</button>
+  </div>
+</div>
+
+<div class="page">
+  <a class="back-link" href="/dashboard">&larr; Back to dashboard</a>
+  <h1 class="welcome">All Requests</h1>
+  <p>Every DNS request across all zones and requestors — search, filter, and export for reporting.</p>
+
+  <div class="panel" style="margin-bottom:20px;">
+    <div class="filter-row">
+      <div class="search-box" style="max-width:220px;">
+        <input id="f-zone" type="text" placeholder="Zone (e.g. example.com)" autocomplete="off" />
+      </div>
+      <div class="search-box" style="max-width:200px;">
+        <input id="f-requestor" type="text" placeholder="Requestor username" autocomplete="off" />
+      </div>
+      <div class="search-box" style="max-width:220px;">
+        <select id="f-status" style="width:100%;padding:9px 12px;border:1px solid var(--border);border-radius:6px;">
+          <option value="">All statuses</option>
+          <option value="SUBMITTED">SUBMITTED</option>
+          <option value="PENDING_APPROVAL">PENDING_APPROVAL</option>
+          <option value="READY_TO_EXECUTE">READY_TO_EXECUTE</option>
+          <option value="PROCESSING">PROCESSING</option>
+          <option value="COMPLETED">COMPLETED</option>
+          <option value="FAILED">FAILED</option>
+          <option value="PARTIAL_FAILURE">PARTIAL_FAILURE</option>
+          <option value="NEEDS_RECONCILIATION">NEEDS_RECONCILIATION</option>
+          <option value="REJECTED">REJECTED</option>
+          <option value="CANCELLED">CANCELLED</option>
+        </select>
+      </div>
+      <div class="search-box" style="max-width:200px;">
+        <input id="f-date-from" type="datetime-local" />
+      </div>
+      <div class="search-box" style="max-width:200px;">
+        <input id="f-date-to" type="datetime-local" />
+      </div>
+      <div class="export-links">
+        <a id="export-csv" href="#">Export CSV</a>
+        <a id="export-json" href="#">Export JSON</a>
+      </div>
+    </div>
+  </div>
+
+  <div id="content"></div>
+  <div id="pager" style="display:flex; align-items:center; gap:12px; margin-top:16px;"></div>
+</div>
+
+<script>
+let page = 1;
+const pageSize = 50;
+
+function debounce(fn, ms) {
+  let t;
+  return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); };
+}
+
+function escapeHtml(str) {
+  return String(str == null ? "" : str).replace(/[&<>"']/g, (c) => (
+    { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]
+  ));
+}
+
+function buildFilterParams() {
+  const params = new URLSearchParams();
+  const zone = document.getElementById("f-zone").value.trim();
+  const requestor = document.getElementById("f-requestor").value.trim();
+  const status = document.getElementById("f-status").value;
+  const dateFrom = document.getElementById("f-date-from").value;
+  const dateTo = document.getElementById("f-date-to").value;
+  if (zone) params.set("zone", zone);
+  if (requestor) params.set("requestor", requestor);
+  if (status) params.set("status", status);
+  if (dateFrom) params.set("date_from", dateFrom);
+  if (dateTo) params.set("date_to", dateTo);
+  return params;
+}
+
+function buildQuery() {
+  const params = buildFilterParams();
+  params.set("page", page);
+  params.set("page_size", pageSize);
+  return params.toString();
+}
+
+function updateExportLinks() {
+  const params = buildFilterParams();
+  document.getElementById("export-csv").href = "/api/admin/requests/export?format=csv&" + params.toString();
+  document.getElementById("export-json").href = "/api/admin/requests/export?format=json&" + params.toString();
+}
+
+async function loadRequests() {
+  const el = document.getElementById("content");
+  const res = await fetch("/api/admin/requests?" + buildQuery());
+  if (!res.ok) {
+    el.innerHTML = `<div class="empty-state">Could not load requests.</div>`;
+    document.getElementById("pager").innerHTML = "";
+    return;
+  }
+  const data = await res.json();
+  if (data.items.length === 0) {
+    el.innerHTML = `<div class="empty-state">No requests match these filters.</div>`;
+    document.getElementById("pager").innerHTML = "";
+    return;
+  }
+  const rows = data.items.map(r => `
+    <tr>
+      <td><a href="/requests/${r.id}">${escapeHtml(r.reference)}</a></td>
+      <td>${escapeHtml(r.zone_name)}</td>
+      <td>${escapeHtml(r.requestor)}</td>
+      <td><span class="status-badge ${escapeHtml(r.status)}">${escapeHtml(r.status.replace("_", " "))}</span></td>
+      <td>${r.item_count}</td>
+      <td>${new Date(r.created_at).toLocaleString()}</td>
+    </tr>`).join("");
+  el.innerHTML = `<table class="requests-table">
+    <thead><tr><th>Reference</th><th>Zone</th><th>Requestor</th><th>Status</th><th>Items</th><th>Submitted</th></tr></thead>
+    <tbody>${rows}</tbody>
+  </table>`;
+
+  const totalPages = Math.max(1, Math.ceil(data.total / pageSize));
+  const pager = document.getElementById("pager");
+  pager.innerHTML = `
+    <button id="prev-page" ${page <= 1 ? "disabled" : ""}>&larr; Prev</button>
+    <span>Page ${page} of ${totalPages} (${data.total} requests)</span>
+    <button id="next-page" ${page >= totalPages ? "disabled" : ""}>Next &rarr;</button>`;
+  document.getElementById("prev-page").addEventListener("click", () => { if (page > 1) { page--; loadRequests(); } });
+  document.getElementById("next-page").addEventListener("click", () => { if (page < totalPages) { page++; loadRequests(); } });
+}
+
+function resetAndLoad() { page = 1; loadRequests(); updateExportLinks(); }
+
+["f-zone", "f-requestor"].forEach(id => {
+  document.getElementById(id).addEventListener("input", debounce(resetAndLoad, 300));
+});
+["f-status", "f-date-from", "f-date-to"].forEach(id => {
+  document.getElementById(id).addEventListener("change", resetAndLoad);
+});
+
+document.getElementById("logout-btn").addEventListener("click", async () => {
+  await fetch("/auth/logout", { method: "POST" });
+  window.location.href = "/login";
+});
+
+loadRequests();
+updateExportLinks();
+</script>
+{% endblock %}

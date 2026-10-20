@@ -28,7 +28,7 @@ class TestFqdnValidation(unittest.TestCase):
     def test_a_record_rejects_underscores(self):
         with self.assertRaises(ValidationError) as ctx:
             validate_fqdn("_badhost.example.com", "example.com", record_type="A")
-        self.assertIn("Invalid DNS label", str(ctx.exception))
+        self.assertIn("isn't a valid part of a domain name", str(ctx.exception))
 
     def test_cname_value_target_allows_underscores(self):
         # CNAME target pointing to DKIM or cloud provider service with underscores
