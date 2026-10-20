@@ -53,6 +53,7 @@ def _format_value(value: dict | None) -> str:
         "ipv6": "IPv6 address",
         "text": "TXT value",
         "target": "Target",
+        "priority": "Priority",
     }
     return "; ".join(
         f"{escape(labels.get(str(key).lower(), str(key).replace('_', ' ').title()))}: "
@@ -61,24 +62,68 @@ def _format_value(value: dict | None) -> str:
     )
 
 
-def _record_details(items: list, include_status: bool = False) -> str:
-    details = []
-    for index, item in enumerate(items, start=1):
-        parts = [
-            f"{index}. <strong>{escape(item.action.title())} {escape(item.record_type)}</strong> "
-            f"<code>{escape(item.fqdn)}</code>"
-        ]
-        if item.ttl is not None:
-            parts.append(f"TTL: {item.ttl} seconds")
+_STATUS_COLORS = {
+    "COMPLETED": "#1a7f45",
+    "APPROVED": "#1a7f45",
+    "SUCCEEDED": "#1a7f45",
+    "SUBMITTED": "#0a5ad6",
+    "PENDING_APPROVAL": "#0a5ad6",
+    "READY_TO_EXECUTE": "#0a5ad6",
+    "PROCESSING": "#0a5ad6",
+    "REJECTED": "#c0392b",
+    "FAILED": "#c0392b",
+    "NEEDS_RECONCILIATION": "#a6650f",
+    "PARTIAL_FAILURE": "#a6650f",
+    "CANCELLED": "#636c76",
+}
+_BRAND_BLUE = "#0a5ad6"
+_FONT_STACK = "'Unilever Shilling', Arial, Helvetica, sans-serif"
+
+
+def _record_details_table(items: list, include_status: bool = False) -> str:
+    """Table-based record-change summary — table layout + inline styles are
+    used throughout (not <style> blocks or flex/grid) because that's what
+    actually renders consistently across Outlook/Gmail/Apple Mail."""
+    if not items:
+        return "<p style=\"margin:0;color:#636c76;\">No record details available.</p>"
+
+    rows = []
+    for item in items:
+        action_color = {"CREATE": "#1a7f45", "MODIFY": "#8a6d00", "DELETE": "#c0392b"}.get(item.action, "#636c76")
+        details = [f"<strong>TTL:</strong> {item.ttl}s" if item.ttl is not None else ""]
         previous_value = (item.expected_current_value or {}).get("value")
         if item.action in ("MODIFY", "DELETE") and previous_value:
-            parts.append(f"Current value: {escape(str(previous_value))}")
+            details.append(f"<strong>Was:</strong> {escape(str(previous_value))}")
         if item.action in ("CREATE", "MODIFY"):
-            parts.append(f"Requested value: {_format_value(item.new_value)}")
+            details.append(f"<strong>Value:</strong> {_format_value(item.new_value)}")
         if include_status:
-            parts.append(f"Result: {escape(item.status.replace('_', ' ').title())}")
-        details.append("<br>".join(parts))
-    return "<br><br>".join(details) if details else "No record details available."
+            status_color = _STATUS_COLORS.get(item.status, "#636c76")
+            details.append(
+                f"<strong>Result:</strong> "
+                f"<span style=\"color:{status_color};font-weight:600;\">{escape(item.status.replace('_', ' ').title())}</span>"
+            )
+            if item.error_message:
+                details.append(f"<strong>Error:</strong> {escape(item.error_message)}")
+        detail_html = "<br>".join(d for d in details if d)
+        rows.append(
+            f"""<tr>
+              <td style="padding:10px 12px;border-bottom:1px solid #eef0f4;vertical-align:top;white-space:nowrap;">
+                <span style="display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:700;
+                  color:#ffffff;background:{action_color};">{escape(item.action)}</span><br>
+                <span style="font-size:11px;color:#636c76;font-weight:600;">{escape(item.record_type)}</span>
+              </td>
+              <td style="padding:10px 12px;border-bottom:1px solid #eef0f4;vertical-align:top;">
+                <div style="font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:600;">{escape(item.fqdn)}</div>
+                <div style="font-size:12px;color:#636c76;margin-top:4px;">{detail_html}</div>
+              </td>
+            </tr>"""
+        )
+    return (
+        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
+        'style="border-collapse:collapse;margin-top:8px;border:1px solid #eef0f4;border-radius:8px;overflow:hidden;">'
+        + "".join(rows)
+        + "</table>"
+    )
 
 
 def _email_message(
@@ -90,23 +135,65 @@ def _email_message(
     reason: str | None = None,
     include_item_status: bool = False,
 ) -> str:
+    """Table-based, inline-CSS HTML email — renders cleanly in Outlook/Gmail/
+    Apple Mail, which strip <style> blocks and modern CSS (flex/grid)."""
     reference = escape(request.public_reference)
-    body = [
-        "Hello,<br><br>",
-        f"{escape(introduction)}<br><br>",
-        f"<strong>Request reference:</strong> {reference}<br>",
-        f"<strong>Zone:</strong> {escape(zone_name)}<br>",
-    ]
-    if status:
-        body.append(f"<strong>Status:</strong> {escape(status.replace('_', ' ').title())}<br>")
-    body.extend(["<br><strong>Requested DNS changes</strong><br>", _record_details(items, include_item_status)])
-    if reason:
-        body.append(f"<br><strong>Details:</strong> {escape(reason)}")
-    body.append(
-        "<br>Regards,<br>Cloud Ops Team<br><br>"
-        "<em>This is an automated notification. Please do not reply.</em>"
+    status_color = _STATUS_COLORS.get(status, _BRAND_BLUE)
+    status_badge = (
+        f'<span style="display:inline-block;padding:4px 12px;border-radius:999px;font-size:12px;'
+        f'font-weight:700;color:#ffffff;background:{status_color};">{escape(status.replace("_", " ").title())}</span>'
+        if status
+        else ""
     )
-    return "".join(body)
+    reason_block = (
+        f"""<tr><td style="padding:16px 24px 0;">
+          <div style="background:#fdecea;border:1px solid #f3c6c0;border-radius:8px;padding:12px 16px;font-size:14px;color:#1b1f24;">
+            <strong>Details:</strong> {escape(reason)}
+          </div>
+        </td></tr>"""
+        if reason
+        else ""
+    )
+    return f"""<!DOCTYPE html>
+<html>
+<body style="margin:0;padding:0;background:#f6f8fa;font-family:{_FONT_STACK};">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f6f8fa;padding:24px 0;">
+    <tr><td align="center">
+      <table role="presentation" width="600" cellpadding="0" cellspacing="0"
+        style="background:#ffffff;border-radius:10px;overflow:hidden;box-shadow:0 1px 3px rgba(16,24,40,0.08);">
+        <tr>
+          <td style="background:{_BRAND_BLUE};padding:20px 24px;">
+            <span style="color:#ffffff;font-size:18px;font-weight:700;">DNS Self-Service</span>
+          </td>
+        </tr>
+        <tr><td style="padding:24px 24px 0;">
+          <p style="margin:0 0 4px;font-size:15px;color:#1b1f24;">Hello,</p>
+          <p style="margin:0 0 16px;font-size:15px;color:#1b1f24;">{escape(introduction)}</p>
+          <table role="presentation" cellpadding="0" cellspacing="0" style="font-size:14px;color:#1b1f24;margin-bottom:12px;">
+            <tr><td style="padding:2px 0;"><strong>Request reference:</strong>&nbsp;{reference}</td></tr>
+            <tr><td style="padding:2px 0;"><strong>Zone:</strong>&nbsp;{escape(zone_name)}</td></tr>
+            {f'<tr><td style="padding:6px 0;"><strong>Status:</strong>&nbsp;{status_badge}</td></tr>' if status else ""}
+          </table>
+          <p style="margin:16px 0 0;font-size:13px;font-weight:700;color:#636c76;text-transform:uppercase;letter-spacing:0.04em;">
+            Requested DNS changes
+          </p>
+          {_record_details_table(items, include_item_status)}
+        </td></tr>
+        {reason_block}
+        <tr><td style="padding:20px 24px 24px;">
+          <p style="margin:0;font-size:13px;color:#636c76;">Regards,<br>Cloud Ops Team</p>
+        </td></tr>
+        <tr><td style="background:#f6f8fa;padding:14px 24px;border-top:1px solid #eef0f4;">
+          <p style="margin:0;font-size:11px;color:#9aa1ab;">
+            This is an automated notification from DNS Self-Service. Please do not reply directly to this email.
+            Need help? Contact CloudOps.
+          </p>
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>"""
 
 
 def enqueue_notification(
