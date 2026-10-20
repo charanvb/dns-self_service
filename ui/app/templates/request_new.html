@@ -238,10 +238,14 @@ const runZoneMatch = debounce(async (fqdn) => {
     if (!res.ok) throw new Error("lookup failed");
     const data = await res.json();
     if (!data.zone) {
-      statusEl.innerHTML =
-        `<div class="form-error" style="display:block;">` +
-        `This domain isn't managed by DNS Self-Service yet. Need it onboarded? ` +
-        `Contact CloudOps at <a href="mailto:${SUPPORT_EMAIL}">${SUPPORT_EMAIL}</a>.</div>`;
+      statusEl.innerHTML = data.missing_zone_name
+        ? `<div class="form-error" style="display:block;">` +
+          `'${escapeHtml(data.missing_zone_name)}' is missing from the latest Micetro sync` +
+          (data.missing_since ? ` (since ${new Date(data.missing_since).toLocaleString()})` : "") +
+          `. Self-service is paused for it. Contact CloudOps at <a href="mailto:${SUPPORT_EMAIL}">${SUPPORT_EMAIL}</a> for more information.</div>`
+        : `<div class="form-error" style="display:block;">` +
+          `This domain isn't managed by DNS Self-Service yet. Need it onboarded? ` +
+          `Contact CloudOps at <a href="mailto:${SUPPORT_EMAIL}">${SUPPORT_EMAIL}</a>.</div>`;
       return;
     }
     statusEl.innerHTML = "";
@@ -267,8 +271,13 @@ function selectZone(zone, typedFqdn) {
     ? typedClean.slice(0, -(zoneApexClean.length + 1))
     : "";
   fqdnDetectInput.value = "";
+  fqdnDetectInput.disabled = true;
+  // Show BOTH what the user typed and the zone it matched to — just the zone
+  // name alone reads as "did it use what I typed?" confusion.
   document.getElementById("zone-selected").innerHTML =
-    `<span class="selected-zone-chip">${escapeHtml(zone.zone_name)}` +
+    `<span class="selected-zone-chip">` +
+    (typedFqdn ? `${escapeHtml(typedFqdn)} &rarr; ` : "") +
+    `${escapeHtml(zone.zone_name)}` +
     (zone.requires_approval ? ' <span class="badge">Approval required</span>' : "") +
     ` <button id="zone-clear">&times;</button></span>`;
   document.getElementById("zone-clear").addEventListener("click", () => {
@@ -281,6 +290,8 @@ function selectZone(zone, typedFqdn) {
     document.getElementById("zone-selected").innerHTML = "";
     document.getElementById("zone-load-status").innerHTML = "";
     document.getElementById("zone-next").disabled = true;
+    fqdnDetectInput.disabled = false;
+    fqdnDetectInput.focus();
   });
   loadLiveRecords();
 }

@@ -20,7 +20,7 @@ def search_zones(
     db: Session = Depends(get_session),
     _user=Depends(get_current_user),
 ):
-    query = select(DnsZone).where(DnsZone.is_active.is_(True))
+    query = select(DnsZone).where(DnsZone.is_active.is_(True), DnsZone.micetro_status == "ACTIVE")
     if search:
         query = query.where(DnsZone.zone_name.ilike(f"%{search}%"))
     total = db.scalar(select(func.count()).select_from(query.subquery()))
@@ -65,6 +65,12 @@ def match_zone_by_fqdn(
         return {"zone": None}
 
     best = max(rows, key=lambda z: len(z.zone_name))
+    if best.micetro_status != "ACTIVE":
+        return {
+            "zone": None,
+            "missing_zone_name": best.zone_name,
+            "missing_since": best.missing_since.isoformat() if best.missing_since else None,
+        }
     return {
         "zone": {"id": best.id, "zone_name": best.zone_name, "requires_approval": best.requires_approval},
     }

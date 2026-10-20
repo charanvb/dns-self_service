@@ -59,7 +59,9 @@ async function loadZones(search) {
   }
   const rows = items.map(z => `
     <tr data-id="${z.id}">
-      <td>${escapeHtml(z.zone_name)}</td>
+      <td>${escapeHtml(z.zone_name)}
+        ${z.micetro_status === "MISSING" ? `<br><span class="status-badge FAILED">MISSING FROM MICETRO${z.missing_since ? " since " + new Date(z.missing_since).toLocaleDateString() : ""}</span>` : ""}
+      </td>
       <td><label><input type="checkbox" class="is-active" ${z.is_active ? "checked" : ""}/> Enabled for self-service</label></td>
       <td><label><input type="checkbox" class="requires-approval" ${z.requires_approval ? "checked" : ""}/> Requires approval</label></td>
     </tr>`).join("");

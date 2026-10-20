@@ -7,6 +7,7 @@ import logging
 import os
 from datetime import datetime, timezone
 
+from sqlalchemy import update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
@@ -28,17 +29,28 @@ def _now() -> datetime:
 
 
 def _upsert_zone(session: Session, zone: ZoneDTO) -> int:
+    now = _now()
     stmt = (
         pg_insert(DnsZone)
         .values(
             zone_name=zone.name,
             micetro_ref=zone.ref,
             is_active=True,
-            last_synced_at=_now(),
+            last_synced_at=now,
+            micetro_status="ACTIVE",
+            missing_since=None,
         )
         .on_conflict_do_update(
             index_elements=["zone_name"],
-            set_={"micetro_ref": zone.ref, "is_active": True, "last_synced_at": _now()},
+            set_={
+                "micetro_ref": zone.ref,
+                "is_active": True,
+                "last_synced_at": now,
+                # Reappeared after being flagged missing — clear the flag, but
+                # don't touch is_active (an admin's manual on/off stays theirs).
+                "micetro_status": "ACTIVE",
+                "missing_since": None,
+            },
         )
         .returning(DnsZone.id)
     )
@@ -49,6 +61,7 @@ def run_inventory_sync() -> int:
     """Sync all Micetro zones into Postgres. Returns the number of zones synced."""
     provider = MicetroProvider()
     session = get_session_factory()()
+    sync_started_at = _now()
     try:
         sync_state = DnsSyncState(sync_type="ZONES", status="RUNNING")
         session.add(sync_state)
@@ -89,6 +102,15 @@ def run_inventory_sync() -> int:
             sync_state.status = "COMPLETED"
             sync_state.records_synced = synced_count
             sync_state.completed_at = _now()
+            # Any zone not touched by THIS pass (last_synced_at still predates
+            # it) is no longer in Micetro — flag it rather than silently
+            # leaving stale/wrong data, functionally disabling self-service
+            # for it without erasing the admin's own is_active preference.
+            missing_result = session.execute(
+                update(DnsZone)
+                .where(DnsZone.last_synced_at < sync_started_at, DnsZone.micetro_status == "ACTIVE")
+                .values(micetro_status="MISSING", missing_since=_now())
+            )
             session.commit()
             logger.info(
                 "inventory sync completed",
@@ -97,6 +119,7 @@ def run_inventory_sync() -> int:
                     "action": "inventory_sync.completed",
                     "state": "COMPLETED",
                     "zones_synced": synced_count,
+                    "zones_newly_missing": missing_result.rowcount,
                 },
             )
         except Exception as exc:

@@ -30,6 +30,8 @@ class ZoneSettingsOut(BaseModel):
     is_active: bool
     requires_approval: bool
     last_synced_at: datetime | None
+    micetro_status: str
+    missing_since: datetime | None
 
 
 class ZoneSettingsUpdateIn(BaseModel):

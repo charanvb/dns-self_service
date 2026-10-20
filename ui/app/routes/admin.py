@@ -203,6 +203,7 @@ def list_zone_settings(
         ZoneSettingsOut(
             id=z.id, zone_name=z.zone_name, is_active=z.is_active,
             requires_approval=z.requires_approval, last_synced_at=z.last_synced_at,
+            micetro_status=z.micetro_status, missing_since=z.missing_since,
         )
         for z in rows
     ]
@@ -242,6 +243,7 @@ def update_zone_settings(
     return ZoneSettingsOut(
         id=zone.id, zone_name=zone.zone_name, is_active=zone.is_active,
         requires_approval=zone.requires_approval, last_synced_at=zone.last_synced_at,
+        micetro_status=zone.micetro_status, missing_since=zone.missing_since,
     )
 
 
