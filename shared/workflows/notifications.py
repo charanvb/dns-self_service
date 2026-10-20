@@ -190,6 +190,39 @@ def enqueue_approval_required_for_users(
         )
 
 
+def enqueue_record_approver_notifications(session, zone, fqdn: str, change, current_users: list) -> None:
+    """Record-approver change requests aren't tied to a DnsRequest, so they
+    can't go through the NotificationOutbox (which requires one) — sent as a
+    best-effort direct webhook call instead of the durable retry queue."""
+    webhook_url = os.environ.get("LOGIC_APP_WEBHOOK_URL", "").strip()
+    if not webhook_url:
+        logger.warning(
+            "record approver change notification skipped — webhook not configured",
+            extra={"action": "notification.webhook_missing", "state": "SKIPPED"},
+        )
+        return
+    subject = f"Approver change requested for {fqdn} in {zone.zone_name}"
+    message = (
+        f"Hello,<br><br>A change to the approver list for <strong>{escape(fqdn)}</strong> in zone "
+        f"<strong>{escape(zone.zone_name)}</strong> has been proposed and needs your sign-off (you're a "
+        "current approver for this record).<br><br>"
+        + (f"<strong>Comment:</strong> {escape(change.comment)}<br><br>" if change.comment else "")
+        + "Review and approve/reject it from the Approvals page.<br><br>Regards,<br>Cloud Ops Team<br><br>"
+        "<em>This is an automated notification. Please do not reply.</em>"
+    )
+    for recipient in current_users:
+        try:
+            response = requests.post(
+                webhook_url, json={"ToEmail": recipient.email, "Subject": subject, "Message": message}, timeout=20
+            )
+            response.raise_for_status()
+        except Exception:
+            logger.exception(
+                "record approver change notification failed to send",
+                extra={"action": "notification.record_approver_change_failed", "state": "FAILED"},
+            )
+
+
 def enqueue_request_decision(
     session, request, zone_name: str, decision: str, items: list, reason: str | None = None
 ) -> None:

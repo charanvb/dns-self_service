@@ -134,6 +134,18 @@ def admin_requests_page(request: Request):
     return templates.TemplateResponse("admin_requests.html", {"request": request, "username": payload["username"]})
 
 
+@router.get("/admin/record-approvers", response_class=HTMLResponse)
+def admin_record_approvers_page(request: Request):
+    payload = get_current_user_for_page(request)
+    if not payload:
+        return RedirectResponse("/login")
+    if not {"CLOUDOPS_ADMIN", "RECORD_APPROVER"}.intersection(payload["roles"]):
+        return RedirectResponse("/dashboard")
+    return templates.TemplateResponse(
+        "admin_record_approvers.html", {"request": request, "username": payload["username"]}
+    )
+
+
 @router.get("/admin/reconciliation", response_class=HTMLResponse)
 def admin_reconciliation_page(request: Request):
     payload = get_current_user_for_page(request)

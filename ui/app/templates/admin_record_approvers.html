@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+{% block title %}Record Approvers — DNS Self-Service{% endblock %}
+{% block body %}
+<div class="topbar">
+  <div class="brand"><span class="logo-dot"></span> DNS Self-Service</div>
+  <div class="user-menu">
+    <span>{{ username }}</span>
+    <button id="logout-btn">Logout</button>
+  </div>
+</div>
+
+<div class="page">
+  <a class="back-link" href="/dashboard">&larr; Back to dashboard</a>
+  <h1 class="welcome">Record Approvers</h1>
+  <p>Look up or set the approver(s) for a specific record, and review pending approver-change requests. As
+    CloudOps, you can apply any change immediately — it's recorded as an override.</p>
+
+  <div class="panel" style="margin-bottom:20px;">
+    <h2>Look up / set approvers</h2>
+    <div class="field-grid">
+      <div>
+        <label>Zone ID</label>
+        <input id="lookup-zone-id" type="number" placeholder="e.g. 42" />
+      </div>
+      <div>
+        <label>Record FQDN</label>
+        <input id="lookup-fqdn" type="text" placeholder="api.example.com" />
+      </div>
+    </div>
+    <button class="btn btn-secondary" id="lookup-btn" style="margin-top:12px;">Look up</button>
+    <div id="lookup-result" style="margin-top:16px;"></div>
+  </div>
+
+  <h2>Pending approver-change requests</h2>
+  <div id="pending-changes"></div>
+</div>
+
+<script>
+function escapeHtml(str) {
+  return String(str == null ? "" : str).replace(/[&<>"']/g, (c) => (
+    { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]
+  ));
+}
+function toast(message, type) {
+  const el = document.createElement("div");
+  el.className = "toast " + (type || "");
+  el.textContent = message;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 3500);
+}
+
+let eligibleUsers = [];
+async function loadEligibleUsers() {
+  const res = await fetch("/api/record-approvers/eligible-users");
+  eligibleUsers = res.ok ? await res.json() : [];
+}
+
+document.getElementById("lookup-btn").addEventListener("click", async () => {
+  const zoneId = document.getElementById("lookup-zone-id").value;
+  const fqdn = document.getElementById("lookup-fqdn").value.trim();
+  const el = document.getElementById("lookup-result");
+  if (!zoneId || !fqdn) { toast("Enter both a zone ID and FQDN.", "error"); return; }
+  const res = await fetch(`/api/zones/${zoneId}/record-approvers?fqdn=${encodeURIComponent(fqdn)}`);
+  if (!res.ok) { el.innerHTML = `<div class="empty-state">Zone not found.</div>`; return; }
+  const data = await res.json();
+  const checkboxes = eligibleUsers.map(u => `
+    <label style="display:block; margin:4px 0;">
+      <input type="checkbox" class="approver-check" value="${u.id}" ${data.approvers.some(a => a.id === u.id) ? "checked" : ""}/>
+      ${escapeHtml(u.display_name)} (${escapeHtml(u.username)})
+    </label>`).join("");
+  el.innerHTML = `
+    <p><strong>Current approvers:</strong> ${data.approvers.length
+      ? data.approvers.map(a => escapeHtml(a.display_name)).join(", ") : "None set — self-service, no approval gate for this record."}</p>
+    ${data.pending_change_id ? `<p class="hint">A change is already pending for this record.</p>` : `
+    <div class="panel">${checkboxes || '<p class="hint">No RECORD_APPROVER users exist yet.</p>'}</div>
+    <button class="btn btn-primary" id="propose-btn" style="margin-top:12px;">Save approvers</button>`}
+  `;
+  const proposeBtn = document.getElementById("propose-btn");
+  if (proposeBtn) {
+    proposeBtn.addEventListener("click", async () => {
+      const user_ids = Array.from(document.querySelectorAll(".approver-check:checked")).map(cb => parseInt(cb.value, 10));
+      const res2 = await fetch(`/api/zones/${zoneId}/record-approvers/propose`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fqdn, user_ids, comment: "Updated via CloudOps admin page" }),
+      });
+      if (!res2.ok) { toast("Could not update approvers.", "error"); return; }
+      const result = await res2.json();
+      toast(result.status === "PENDING" ? "Change needs the current approver's sign-off." : "Approvers updated.", "success");
+      document.getElementById("lookup-btn").click();
+      loadPendingChanges();
+    });
+  }
+});
+
+async function loadPendingChanges() {
+  const el = document.getElementById("pending-changes");
+  const res = await fetch("/api/record-approver-changes");
+  if (!res.ok) { el.innerHTML = `<div class="empty-state">Could not load pending changes.</div>`; return; }
+  const changes = await res.json();
+  if (changes.length === 0) { el.innerHTML = `<div class="empty-state">No pending approver-change requests.</div>`; return; }
+  el.innerHTML = changes.map(c => `
+    <div class="panel" style="margin-bottom:12px;" data-change-id="${c.id}">
+      <p><strong>${escapeHtml(c.fqdn)}</strong> in ${escapeHtml(c.zone_name)} — proposed by ${escapeHtml(c.proposed_by)}</p>
+      <p>Current: ${c.current_users.map(u => escapeHtml(u.display_name)).join(", ") || "none"}</p>
+      <p>Proposed: ${c.proposed_users.map(u => escapeHtml(u.display_name)).join(", ") || "none"}</p>
+      ${c.comment ? `<p class="hint">${escapeHtml(c.comment)}</p>` : ""}
+      <div class="btn-row">
+        <button class="btn btn-primary approve-change-btn">Approve</button>
+        <button class="btn btn-secondary reject-change-btn">Reject</button>
+      </div>
+    </div>`).join("");
+  el.querySelectorAll(".approve-change-btn").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      const id = btn.closest("[data-change-id]").dataset.changeId;
+      const res2 = await fetch(`/api/record-approver-changes/${id}/approve`, { method: "POST" });
+      if (!res2.ok) { toast("Could not approve.", "error"); return; }
+      toast("Change applied.", "success");
+      loadPendingChanges();
+    });
+  });
+  el.querySelectorAll(".reject-change-btn").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      const reason = prompt("Reason for rejection (optional):") || "";
+      const id = btn.closest("[data-change-id]").dataset.changeId;
+      const res2 = await fetch(`/api/record-approver-changes/${id}/reject`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reason }),
+      });
+      if (!res2.ok) { toast("Could not reject.", "error"); return; }
+      toast("Change rejected.", "success");
+      loadPendingChanges();
+    });
+  });
+}
+
+document.getElementById("logout-btn").addEventListener("click", async () => {
+  await fetch("/auth/logout", { method: "POST" });
+  window.location.href = "/login";
+});
+
+loadEligibleUsers();
+loadPendingChanges();
+</script>
+{% endblock %}
