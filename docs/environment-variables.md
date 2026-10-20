@@ -57,3 +57,38 @@ Seeded by migration `0002_add_local_test_users`. All 6 share the same test passw
 Login via `POST /auth/login {"username": "...", "password": "Test@12345"}` on the UI service — sets an
 httpOnly session cookie. `GET /auth/me` returns the current user; `POST /auth/logout` clears the cookie.
 
+## Job-trigger environment variables (UI service, non-secret)
+
+| Variable | Purpose |
+|---|---|
+| `NOTIFICATION_JOB_RUN_URL` | Cloud Run Jobs REST `:run` URL for the shared worker, used by the UI to immediately start a `--mode notifications` run after a request is submitted/decided (best-effort; outbox still has the hourly/scheduled worker as a safety net). |
+| `EXECUTION_JOB_RUN_URL` | Same Cloud Run Jobs REST `:run` URL, used by the UI to immediately start a `--mode queue` run right after a request becomes auto-approved or is approved, so execution isn't left waiting for the hourly catch-up scheduler. Currently points at the same job as `NOTIFICATION_JOB_RUN_URL` (single worker Job, `--mode` selects behavior). |
+
+Both are read by `shared/workflows/job_trigger.py::trigger_worker_job()`, which uses
+`google.auth`/`AuthorizedSession` (the UI's own service account identity) to call the Cloud Run Jobs API
+with `containerOverrides` — no extra secret is needed beyond the existing default credentials.
+
+Cloud Scheduler also now runs two additional hourly jobs as safety nets (see
+`terraform/environments/dev/main.tf`):
+- `dns-self-service-execution-catch-up-trigger` — `--mode queue`, catches any execution left pending if the
+	immediate-trigger call above failed or was skipped.
+- `dns-self-service-approval-reminders-trigger` — `--mode reminders`, sends reminder emails for
+	long-pending approvals and then also drains the notification outbox.
+
+## New SystemConfig keys (DB-driven, editable via Admin → Policies in the UI)
+
+| Key | Default | Purpose |
+|---|---|---|
+| `approval_reminder_interval_hours` | `24` | Minimum hours between reminder emails to the authoritative approver(s) of a still-PENDING request. See `send_approval_reminders()` in `shared/workflows/notifications.py`. |
+| `approval_auto_expire_hours` | *(unset / not enforced)* | Placeholder for a future auto-expire-and-reject policy on stale approvals. Not currently read or enforced by any worker code — reserved for a later iteration. |
+
+## Approval gate / RBAC precedence (added 2026-10-21)
+
+Three approval tiers can govern a request, in strict precedence order (only the winning tier's members are
+authoritative; everyone else is notified FYI only): `RECORD_TYPE_OR_PATTERN` (DB-driven `PolicyRule`s, e.g. the
+seeded "Avanade Managed Records" policy for MX/DMARC/DKIM/SPF/Autodiscover) > `RECORD` (per-FQDN
+`RecordApprover` assignments, managed by current approvers or CloudOps admins) > `ZONE` (existing
+`ZoneAdmin` assignment). `CLOUDOPS_ADMIN` can always act and is flagged `is_override=true` on the
+`ApprovalAction`/`RecordApproverChangeRequest` row when acting outside the authoritative tier. See
+`shared/policy/approval_gate.py`.
+

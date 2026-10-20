@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 
 _CORRELATION_FIELDS = (
     "request_id",
+    "request_reference",
     "operation_id",
     "attempt_id",
     "event_id",
@@ -18,9 +19,15 @@ _CORRELATION_FIELDS = (
     "entity_id",
     "zones_synced",
     "zones_total",
+    "zones_newly_missing",
     "event_type",
     "error_type",
     "delivery_error",
+    "recipient_email",
+    "fqdn",
+    "record_type",
+    "gate_type",
+    "reminded_count",
     "zone_name",
     "backup_location",
     "record_set_count",

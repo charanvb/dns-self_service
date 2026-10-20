@@ -218,17 +218,27 @@ def claim_next_work(
                     conflict_key=task.conflict_key,
                     lease_expires_at=lease_expires_at,
                 )
+                # Captured as plain strings (not ORM attribute access) so they're
+                # still usable in the log call below after the session closes.
+                claimed_reference = request.public_reference
+                claimed_fqdn = item.fqdn
+                claimed_record_type = item.record_type
+                claimed_action = item.action
         except _ConflictLockBusy:
             return None
 
     if claim:
         logger.info(
-            "workflow item claimed",
+            "workflow item claimed: %s %s on %s (request %s)",
+            claimed_action, claimed_record_type, claimed_fqdn, claimed_reference,
             extra={
                 "request_id": claim.request_id,
+                "request_reference": claimed_reference,
                 "operation_id": claim.operation_id,
                 "attempt_id": claim.attempt_id,
                 "worker_id": claim.worker_id,
+                "fqdn": claimed_fqdn,
+                "record_type": claimed_record_type,
                 "action": "workflow.claimed",
                 "state": "PROCESSING",
             },
@@ -349,6 +359,10 @@ def finish_work_attempt(
         item = session.get(DnsRequestItem, claim.operation_id)
         item.status = item_status
         item.error_message = error_message
+        finished_reference = request.public_reference
+        finished_fqdn = item.fqdn
+        finished_record_type = item.record_type
+        finished_item_action = item.action
         session.add(
             ExecutionLog(
                 request_item_id=item.id,
@@ -410,12 +424,16 @@ def finish_work_attempt(
         )
 
     logger.info(
-        "workflow item finished",
+        "workflow item finished: %s %s on %s (request %s) -> %s",
+        finished_item_action, finished_record_type, finished_fqdn, finished_reference, status,
         extra={
             "request_id": claim.request_id,
+            "request_reference": finished_reference,
             "operation_id": claim.operation_id,
             "attempt_id": claim.attempt_id,
             "worker_id": claim.worker_id,
+            "fqdn": finished_fqdn,
+            "record_type": finished_record_type,
             "action": "workflow.finished",
             "state": status,
             "outcome": "SUCCESS" if status == "COMPLETED" else "FAILURE",

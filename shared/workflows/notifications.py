@@ -491,13 +491,15 @@ def send_pending_notifications(
             if updated:
                 sent += 1
                 logger.info(
-                    "notification delivered",
+                    "notification delivered: %s to %s (request %s)",
+                    notification.event_type, notification.recipient_email, notification.request_id,
                     extra={
                         "request_id": notification.request_id,
                         "operation_id": notification.id,
                         "action": "notification.sent",
                         "state": "SENT",
                         "event_type": notification.event_type,
+                        "recipient_email": notification.recipient_email,
                     },
                 )
             continue
@@ -519,13 +521,15 @@ def send_pending_notifications(
                 )
             )
         logger.error(
-            "notification delivery failed",
+            "notification delivery failed: %s to %s (request %s)",
+            notification.event_type, notification.recipient_email, notification.request_id,
             extra={
                 "request_id": notification.request_id,
                 "operation_id": notification.id,
                 "action": "notification.delivery_failed",
                 "state": next_status,
                 "event_type": notification.event_type,
+                "recipient_email": notification.recipient_email,
                 "error_type": error_type,
                 "delivery_error": error,
             },
