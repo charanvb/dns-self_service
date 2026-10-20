@@ -1,5 +1,6 @@
 # Evaluates a DNS request item against DB-driven rules (dns_policies/policy_rules)
 # and zone settings, returning whether it's allowed and/or needs approval.
+import re
 from dataclasses import dataclass, field
 
 from sqlalchemy.orm import Session
@@ -15,6 +16,10 @@ class PolicyResult:
     requires_approval: bool = False
     reasons: list[str] = field(default_factory=list)
     matched_policies: list[str] = field(default_factory=list)
+    # Approver roles named by matching record-type/name-pattern rules (e.g.
+    # "AVANADE_APPROVER") — used by shared.policy.approval_gate to resolve
+    # who's authoritative, on top of this result's allowed/approval verdict.
+    approver_roles: set[str] = field(default_factory=set)
 
     def merge(self, other: "PolicyResult") -> None:
         if not other.allowed:
@@ -27,6 +32,7 @@ class PolicyResult:
         for policy in other.matched_policies:
             if policy not in self.matched_policies:
                 self.matched_policies.append(policy)
+        self.approver_roles |= other.approver_roles
 
 
 class PolicyEngine:
@@ -60,22 +66,33 @@ class PolicyEngine:
             if rule.rule_type == "restricted_record_type":
                 types = set(rule.config.get("record_types", []))
                 if record_type in types:
-                    policy_name = rule.policy.name
-                    if rule.config.get("action", "REQUIRE_APPROVAL") == "REJECT":
-                        result.allowed = False
-                        result.reasons.append(
-                            f"{record_type} records aren't allowed through self-service here (policy "
-                            f"'{policy_name}'). {contact_support('To request this change,')}"
-                        )
-                    else:
-                        result.requires_approval = True
-                        result.reasons.append(
-                            f"{record_type} records need Zone Admin approval here (policy '{policy_name}') — "
-                            "your request has been sent for review."
-                        )
-                    result.matched_policies.append(policy_name)
+                    self._apply_rule_outcome(result, rule, f"{record_type} records")
+            elif rule.rule_type == "name_pattern_approval":
+                pattern = rule.config.get("pattern", "")
+                if pattern and re.search(pattern, fqdn, re.IGNORECASE):
+                    self._apply_rule_outcome(result, rule, f"'{fqdn}' (matches a restricted name pattern)")
 
         return result
+
+    def _apply_rule_outcome(self, result: PolicyResult, rule: PolicyRule, subject: str) -> None:
+        policy_name = rule.policy.name
+        approver_role = rule.config.get("approver_role")
+        if rule.config.get("action", "REQUIRE_APPROVAL") == "REJECT":
+            result.allowed = False
+            result.reasons.append(
+                f"{subject} aren't allowed through self-service here (policy "
+                f"'{policy_name}'). {contact_support('To request this change,')}"
+            )
+        else:
+            result.requires_approval = True
+            if approver_role:
+                result.approver_roles.add(approver_role)
+            approver_label = approver_role.replace("_", " ").title() if approver_role else "Zone Admin"
+            result.reasons.append(
+                f"{subject} need {approver_label} approval here (policy '{policy_name}') — "
+                "your request has been sent for review."
+            )
+        result.matched_policies.append(policy_name)
 
     def evaluate_request(self, zone: DnsZone, items) -> PolicyResult:
         """Aggregates per-item results across the whole request — if ANY item

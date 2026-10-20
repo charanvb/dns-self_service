@@ -11,7 +11,19 @@ from shared.models.mixins import TimestampMixin
 ROLE_REQUESTOR = "REQUESTOR"
 ROLE_ZONE_ADMIN = "ZONE_ADMIN"
 ROLE_CLOUDOPS_ADMIN = "CLOUDOPS_ADMIN"
-ALL_ROLE_NAMES = (ROLE_REQUESTOR, ROLE_ZONE_ADMIN, ROLE_CLOUDOPS_ADMIN)
+# Eligible to be assigned as the approver for one specific record (see
+# shared.models.record_approvers.RecordApprover for the actual assignment).
+ROLE_RECORD_APPROVER = "RECORD_APPROVER"
+# Approves record-type/name-pattern-restricted changes platform-wide (MX,
+# DMARC, DKIM, SPF, Autodiscover) — see shared/policy/approval_gate.py.
+ROLE_AVANADE_APPROVER = "AVANADE_APPROVER"
+ALL_ROLE_NAMES = (
+    ROLE_REQUESTOR,
+    ROLE_ZONE_ADMIN,
+    ROLE_CLOUDOPS_ADMIN,
+    ROLE_RECORD_APPROVER,
+    ROLE_AVANADE_APPROVER,
+)
 
 
 class User(TimestampMixin, Base):

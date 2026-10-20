@@ -78,7 +78,8 @@ def approvals_page(request: Request):
     payload = get_current_user_for_page(request)
     if not payload:
         return RedirectResponse("/login")
-    if "ZONE_ADMIN" not in payload["roles"] and "CLOUDOPS_ADMIN" not in payload["roles"]:
+    approver_roles = {"ZONE_ADMIN", "CLOUDOPS_ADMIN", "RECORD_APPROVER", "AVANADE_APPROVER"}
+    if not approver_roles.intersection(payload["roles"]):
         return RedirectResponse("/dashboard")
     return templates.TemplateResponse("approvals_list.html", {"request": request, "username": payload["username"]})
 

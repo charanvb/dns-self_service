@@ -20,6 +20,13 @@ class DnsZone(TimestampMixin, Base):
     requires_approval: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     last_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Independent from is_active (which is the admin's own on/off preference) —
+    # set by the sync job when a previously-known zone no longer appears in
+    # Micetro. A zone is only actually usable when BOTH are true/ACTIVE, so a
+    # missing zone is functionally disabled without silently erasing the
+    # admin's manual setting for when/if the zone comes back.
+    micetro_status: Mapped[str] = mapped_column(String(10), nullable=False, default="ACTIVE")
+    missing_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     __table_args__ = (Index("ix_dns_zones_zone_name_trgm", "zone_name"),)
 

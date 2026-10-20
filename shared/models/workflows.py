@@ -45,6 +45,7 @@ class WorkflowOutbox(TimestampMixin, Base):
     )
     conflict_key: Mapped[str] = mapped_column(String(700), nullable=False)
     name_conflict_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    zone_conflict_key: Mapped[str] = mapped_column(String(64), nullable=False)
     payload: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="PENDING")
     attempt_count: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)

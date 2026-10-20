@@ -33,9 +33,7 @@ async function load() {
   const r = await res.json();
   document.title = `${r.reference} — DNS Self-Service`;
   document.getElementById("request-title").textContent = r.reference;
-  const myRoles = {{ roles | tojson }};
-  const canDecide = r.approval_status === "PENDING"
-    && (myRoles.includes("ZONE_ADMIN") || myRoles.includes("CLOUDOPS_ADMIN"));
+  const canDecide = r.approval_status === "PENDING" && r.can_decide;
   const rows = r.items.map(i => {
     const kvs = [`<span class="kv"><b>TTL</b> <span class="val">${escapeHtml(i.ttl ?? "")}</span></span>`];
     let diffHtml = "";

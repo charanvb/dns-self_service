@@ -1,19 +1,23 @@
-# ZONE_ADMIN/CLOUDOPS_ADMIN approval queue — approve enqueues the request for
-# worker execution; reject stops the request and records why.
+# Approval queue — authorization is gate-aware (record-type/pattern > record
+# name > zone, strictly enforced); CLOUDOPS_ADMIN can always act (flagged as
+# an override in the audit trail when they weren't already in the resolved
+# gate's approver set). Approving enqueues the request for execution AND
+# fires the worker immediately instead of waiting for the hourly safety net.
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from shared.auth.fastapi_deps import CurrentUser, require_roles
+from shared.auth.fastapi_deps import CurrentUser, get_current_user
 from shared.database.session import get_session
 from shared.models.approvals import ApprovalAction, ApprovalRequest
 from shared.models.auth import User
 from shared.models.execution import AuditLog
 from shared.models.requests import DnsRequest
 from shared.models.zones import DnsZone, ZoneAdmin
-from shared.workflows.notifications import enqueue_request_decision
+from shared.policy.approval_gate import can_act_on_gate, resolve_approval_gate
+from shared.workflows.notifications import enqueue_request_decision, trigger_execution_now
 from shared.workflows.queue import enqueue_request_items
 
 from ui.app.schemas.approvals import ApprovalActionIn, ApprovalListItemOut
@@ -27,78 +31,89 @@ def _administered_zone_ids(db: Session, user_id: int) -> list[int]:
     return [row[0] for row in db.execute(select(ZoneAdmin.zone_id).where(ZoneAdmin.user_id == user_id)).all()]
 
 
-def _can_act_on_zone(db: Session, user: CurrentUser, zone_id: int) -> bool:
-    if user.has_role("CLOUDOPS_ADMIN"):
-        return True
-    return zone_id in _administered_zone_ids(db, user.user_id)
-
-
 @router.get("", response_model=list[ApprovalListItemOut])
 def list_pending_approvals(
     db: Session = Depends(get_session),
-    user: CurrentUser = Depends(require_roles("ZONE_ADMIN", "CLOUDOPS_ADMIN")),
+    user: CurrentUser = Depends(get_current_user),
 ):
-    query = (
-        select(ApprovalRequest, DnsRequest, DnsZone.zone_name, User.username)
+    """Any role can hit this endpoint — what you SEE is governed by whether
+    you're in the authoritative approver set for each pending request (or
+    CLOUDOPS_ADMIN, who sees and can act on everything)."""
+    rows = db.execute(
+        select(ApprovalRequest, DnsRequest, DnsZone, User.username)
         .join(DnsRequest, DnsRequest.id == ApprovalRequest.request_id)
         .join(DnsZone, DnsZone.id == ApprovalRequest.zone_id)
         .join(User, User.id == DnsRequest.requestor_id)
         .where(ApprovalRequest.status == "PENDING")
         .order_by(ApprovalRequest.created_at.asc())
-    )
-    if not user.has_role("CLOUDOPS_ADMIN"):
-        zone_ids = _administered_zone_ids(db, user.user_id)
-        if not zone_ids:
-            return []
-        query = query.where(ApprovalRequest.zone_id.in_(zone_ids))
+    ).all()
 
-    rows = db.execute(query).all()
+    is_cloudops = user.has_role("CLOUDOPS_ADMIN")
+    items = []
+    for ar, req, zone, username in rows:
+        if is_cloudops:
+            items.append((ar, req, zone, username))
+            continue
+        resolution = resolve_approval_gate(db, zone, req.items)
+        if can_act_on_gate(user.user_id, False, resolution.authoritative_user_ids):
+            items.append((ar, req, zone, username))
+
     return [
         ApprovalListItemOut(
             approval_request_id=ar.id,
             request_id=req.id,
             request_reference=req.public_reference,
             zone_id=req.zone_id,
-            zone_name=zone_name,
+            zone_name=zone.zone_name,
             requestor=username,
             justification=req.justification,
             created_at=ar.created_at.isoformat(),
         )
-        for ar, req, zone_name, username in rows
+        for ar, req, zone, username in items
     ]
 
 
-@router.post("/{approval_request_id}/approve")
-def approve_request(
-    approval_request_id: int,
-    body: ApprovalActionIn = ApprovalActionIn(),
-    db: Session = Depends(get_session),
-    user: CurrentUser = Depends(require_roles("ZONE_ADMIN", "CLOUDOPS_ADMIN")),
-):
+def _load_pending_approval(db: Session, approval_request_id: int) -> tuple[ApprovalRequest, DnsRequest, DnsZone]:
     approval = db.execute(
-        select(ApprovalRequest)
-        .where(ApprovalRequest.id == approval_request_id)
-        .with_for_update()
+        select(ApprovalRequest).where(ApprovalRequest.id == approval_request_id).with_for_update()
     ).scalar_one_or_none()
     if approval is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Approval not found")
-    if not _can_act_on_zone(db, user, approval.zone_id):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Not an administrator for this zone")
     if approval.status != "PENDING":
         raise HTTPException(status.HTTP_409_CONFLICT, f"Approval already {approval.status.lower()}")
-
     request_row = db.execute(
         select(DnsRequest).where(DnsRequest.id == approval.request_id).with_for_update()
     ).scalar_one_or_none()
     if request_row is None or request_row.status != "PENDING_APPROVAL":
         raise HTTPException(status.HTTP_409_CONFLICT, "Request is no longer awaiting approval")
-
-    approval.status = "APPROVED"
-    db.add(ApprovalAction(approval_request_id=approval.id, approver_id=user.user_id, action="APPROVE"))
-    request_row.status = "READY_TO_EXECUTE"
     zone = db.get(DnsZone, request_row.zone_id)
     if zone is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Request zone no longer exists")
+    return approval, request_row, zone
+
+
+@router.post("/{approval_request_id}/approve")
+def approve_request(
+    approval_request_id: int,
+    background_tasks: BackgroundTasks,
+    body: ApprovalActionIn = ApprovalActionIn(),
+    db: Session = Depends(get_session),
+    user: CurrentUser = Depends(get_current_user),
+):
+    approval, request_row, zone = _load_pending_approval(db, approval_request_id)
+    resolution = resolve_approval_gate(db, zone, request_row.items)
+    is_cloudops = user.has_role("CLOUDOPS_ADMIN")
+    if not can_act_on_gate(user.user_id, is_cloudops, resolution.authoritative_user_ids):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "You are not an authoritative approver for this request")
+    is_override = is_cloudops and user.user_id not in resolution.authoritative_user_ids
+
+    approval.status = "APPROVED"
+    db.add(
+        ApprovalAction(
+            approval_request_id=approval.id, approver_id=user.user_id, action="APPROVE", is_override=is_override
+        )
+    )
+    request_row.status = "READY_TO_EXECUTE"
     enqueue_request_items(db, request_row, zone)
     enqueue_request_decision(db, request_row, zone.zone_name, "APPROVED", request_row.items)
     db.add(
@@ -109,9 +124,11 @@ def approve_request(
             entity_type="approval_request",
             entity_id=str(approval.id),
             new_value={"status": "APPROVED"},
+            extra={"gate_type": approval.gate_type, "is_override": is_override},
         )
     )
     db.commit()
+    background_tasks.add_task(trigger_execution_now, request_row.id)
     logger.info(
         "DNS request approved",
         extra={
@@ -119,9 +136,10 @@ def approve_request(
             "actor_id": user.user_id,
             "action": "dns_request.approved",
             "state": request_row.status,
+            "gate_type": approval.gate_type,
         },
     )
-    return {"status": "APPROVED", "queued": True}
+    return {"status": "APPROVED", "queued": True, "is_override": is_override}
 
 
 @router.post("/{approval_request_id}/reject")
@@ -129,42 +147,26 @@ def reject_request(
     approval_request_id: int,
     body: ApprovalActionIn = ApprovalActionIn(),
     db: Session = Depends(get_session),
-    user: CurrentUser = Depends(require_roles("ZONE_ADMIN", "CLOUDOPS_ADMIN")),
+    user: CurrentUser = Depends(get_current_user),
 ):
-    approval = db.execute(
-        select(ApprovalRequest)
-        .where(ApprovalRequest.id == approval_request_id)
-        .with_for_update()
-    ).scalar_one_or_none()
-    if approval is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Approval not found")
-    if not _can_act_on_zone(db, user, approval.zone_id):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Not an administrator for this zone")
-    if approval.status != "PENDING":
-        raise HTTPException(status.HTTP_409_CONFLICT, f"Approval already {approval.status.lower()}")
-
-    request_row = db.execute(
-        select(DnsRequest)
-        .where(DnsRequest.id == approval.request_id)
-        .with_for_update()
-    ).scalar_one_or_none()
-    if request_row is None or request_row.status != "PENDING_APPROVAL":
-        raise HTTPException(status.HTTP_409_CONFLICT, "Request is no longer awaiting approval")
+    approval, request_row, zone = _load_pending_approval(db, approval_request_id)
+    resolution = resolve_approval_gate(db, zone, request_row.items)
+    is_cloudops = user.has_role("CLOUDOPS_ADMIN")
+    if not can_act_on_gate(user.user_id, is_cloudops, resolution.authoritative_user_ids):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "You are not an authoritative approver for this request")
+    is_override = is_cloudops and user.user_id not in resolution.authoritative_user_ids
 
     approval.status = "REJECTED"
-    db.add(ApprovalAction(approval_request_id=approval.id, approver_id=user.user_id, action="REJECT"))
-    request_row.status = "REJECTED"
-    request_row.failure_reason = body.reason or "Rejected by zone administrator."
-    zone = db.get(DnsZone, request_row.zone_id)
-    if zone is not None:
-        enqueue_request_decision(
-            db,
-            request_row,
-            zone.zone_name,
-            "REJECTED",
-            request_row.items,
-            request_row.failure_reason,
+    db.add(
+        ApprovalAction(
+            approval_request_id=approval.id, approver_id=user.user_id, action="REJECT", is_override=is_override
         )
+    )
+    request_row.status = "REJECTED"
+    request_row.failure_reason = body.reason or "Rejected by the approver."
+    enqueue_request_decision(
+        db, request_row, zone.zone_name, "REJECTED", request_row.items, request_row.failure_reason
+    )
     db.add(
         AuditLog(
             request_id=request_row.id,
@@ -173,7 +175,7 @@ def reject_request(
             entity_type="approval_request",
             entity_id=str(approval.id),
             new_value={"status": "REJECTED"},
-            extra={"reason": request_row.failure_reason},
+            extra={"reason": request_row.failure_reason, "gate_type": approval.gate_type, "is_override": is_override},
         )
     )
     db.commit()
@@ -184,6 +186,7 @@ def reject_request(
             "actor_id": user.user_id,
             "action": "dns_request.rejected",
             "state": request_row.status,
+            "gate_type": approval.gate_type,
         },
     )
-    return {"status": "REJECTED"}
+    return {"status": "REJECTED", "is_override": is_override}

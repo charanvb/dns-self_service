@@ -9,17 +9,20 @@ from shared.auth.fastapi_deps import CurrentUser, get_current_user
 from shared.database.session import get_session
 from shared.micetro.provider import MicetroProvider
 from shared.models.approvals import ApprovalRequest
+from shared.models.auth import User
 from shared.models.execution import AuditLog
 from shared.models.requests import DnsRequest, DnsRequestItem
 from shared.models.zones import DnsZone, ZoneAdmin
-from shared.policy.engine import PolicyEngine
+from shared.policy.approval_gate import resolve_approval_gate
 from shared.policy.rate_limit import RateLimitExceeded, check_request_rate_limit
 from shared.validation.common import ValidationError, validate_fqdn, validate_ttl
 from shared.validation.registry import SUPPORTED_RECORD_TYPES, validate_record_value
 from shared.workflows.references import allocate_request_reference
 from shared.workflows.notifications import (
+    enqueue_approval_required_for_users,
     enqueue_request_decision,
     enqueue_submission_notifications,
+    trigger_execution_now,
     trigger_submission_notification_delivery,
 )
 from shared.workflows.queue import enqueue_request_items
@@ -236,7 +239,8 @@ def create_request(
         db.rollback()
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, {"field": exc.field, "message": exc.message})
 
-    policy_result = PolicyEngine(db).evaluate_request(zone, body.items)
+    gate = resolve_approval_gate(db, zone, body.items)
+    policy_result = gate.policy_result
     if not policy_result.allowed:
         db.rollback()
         raise HTTPException(
@@ -244,17 +248,26 @@ def create_request(
             {"field": "policy", "message": " ".join(policy_result.reasons) or "Rejected by policy."},
         )
 
-    if policy_result.requires_approval:
+    if gate.requires_approval:
         request_row.status = "PENDING_APPROVAL"
-        db.add(ApprovalRequest(request_id=request_row.id, zone_id=zone.id, status="PENDING"))
+        db.add(
+            ApprovalRequest(
+                request_id=request_row.id, zone_id=zone.id, status="PENDING", gate_type=gate.gate_type
+            )
+        )
     else:
         request_row.status = "READY_TO_EXECUTE"
 
     db.add_all(item_rows)
     db.flush()
-    if not policy_result.requires_approval:
+    if not gate.requires_approval:
         enqueue_request_items(db, request_row, zone)
-    enqueue_submission_notifications(db, request_row, zone, policy_result.requires_approval, item_rows)
+    enqueue_submission_notifications(db, request_row, zone, gate.requires_approval, item_rows)
+    if gate.requires_approval and gate.notify_user_ids:
+        notify_users = db.execute(select(User).where(User.id.in_(gate.notify_user_ids))).scalars().all()
+        enqueue_approval_required_for_users(
+            db, request_row, zone, notify_users, gate.authoritative_user_ids, item_rows
+        )
     db.add(
         AuditLog(
             request_id=request_row.id,
@@ -266,6 +279,7 @@ def create_request(
                 "status": request_row.status,
                 "zone_id": zone.id,
                 "item_count": len(item_rows),
+                "gate_type": gate.gate_type if gate.requires_approval else None,
             },
             extra={
                 "items": [
@@ -280,6 +294,8 @@ def create_request(
     for row in item_rows:
         db.refresh(row)
     background_tasks.add_task(trigger_submission_notification_delivery, request_row.id)
+    if not gate.requires_approval:
+        background_tasks.add_task(trigger_execution_now, request_row.id)
 
     logger.info(
         "DNS request accepted",
@@ -342,8 +358,6 @@ def get_request(
             ZoneAdmin.zone_id == request_row.zone_id, ZoneAdmin.user_id == user.user_id
         )
     ).first() is not None
-    if not (is_owner or is_cloudops or is_zone_admin):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Not authorized to view this request")
 
     latest_approval = (
         db.execute(
@@ -354,6 +368,17 @@ def get_request(
         .scalars()
         .first()
     )
+
+    is_notified_approver = False
+    can_decide = False
+    if latest_approval is not None and latest_approval.status == "PENDING":
+        zone_for_check = db.get(DnsZone, request_row.zone_id)
+        if zone_for_check is not None:
+            resolution = resolve_approval_gate(db, zone_for_check, request_row.items)
+            is_notified_approver = user.user_id in resolution.notify_user_ids
+            can_decide = is_cloudops or user.user_id in resolution.authoritative_user_ids
+    if not (is_owner or is_cloudops or is_zone_admin or is_notified_approver):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Not authorized to view this request")
 
     return RequestOut(
         id=request_row.id,
@@ -366,6 +391,8 @@ def get_request(
         approval_status=latest_approval.status if latest_approval else None,
         failure_reason=request_row.failure_reason,
         can_cancel=is_owner and request_row.status == "PENDING_APPROVAL",
+        can_decide=can_decide,
+        gate_type=latest_approval.gate_type if latest_approval else None,
     )
 
 

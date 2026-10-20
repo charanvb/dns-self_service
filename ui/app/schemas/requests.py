@@ -87,3 +87,8 @@ class RequestOut(BaseModel):
     # True only for the requestor, only while the request is still awaiting
     # approval — drives whether the "Cancel request" button is shown.
     can_cancel: bool = False
+    # True only when the current viewer is in the resolved, highest-precedence
+    # approver set for this request (or CLOUDOPS_ADMIN) — drives whether the
+    # Approve/Reject buttons are shown, replacing a client-side role guess.
+    can_decide: bool = False
+    gate_type: str | None = None

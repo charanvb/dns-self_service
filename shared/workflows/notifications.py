@@ -11,6 +11,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import aliased, sessionmaker
 
 from shared.models.notifications import NotificationOutbox
+from shared.workflows.job_trigger import trigger_worker_job
 
 logger = logging.getLogger("workflow.notifications")
 
@@ -155,21 +156,37 @@ def enqueue_submission_notifications(session, request, zone, requires_approval: 
         message,
         f"request:{request_id}:submitted:requestor",
     )
-    if requires_approval:
+    # Approval-required emails go to the specific resolved approver(s) for this
+    # request, not a role-wide mailbox — see enqueue_approval_required_for_users().
+
+
+def enqueue_approval_required_for_users(
+    session, request, zone, notify_users: list, authoritative_user_ids: set[int], items: list
+) -> None:
+    """One email per resolved approver/visibility recipient, addressed to
+    their own mailbox — lets record- and record-type-level approvers (named
+    individuals, not a shared role mailbox) actually receive their request."""
+    request_id = request.id
+    reference = request.public_reference
+    for recipient in notify_users:
+        can_act = recipient.id in authoritative_user_ids
+        introduction = (
+            "A DNS change request requires your review and approval."
+            if can_act
+            else "A DNS change request below involves a record/zone you're associated with — for your "
+            "visibility only; another approver is authoritative for this one."
+        )
+        message = _email_message(request, zone.zone_name, introduction, items, "PENDING_APPROVAL")
+        if not can_act:
+            message += "<p><em>No action needed from you unless the authoritative approver is unavailable.</em></p>"
         enqueue_notification(
             session,
             request_id,
             "APPROVAL_REQUIRED",
-            _role_email("ZONE_ADMIN"),
-            f"{reference} | Approval required",
-            _email_message(
-                request,
-                zone.zone_name,
-                "A DNS change request requires your review.",
-                items,
-                "PENDING_APPROVAL",
-            ),
-            f"request:{request_id}:approval-required",
+            recipient.email,
+            f"{reference} | Approval required" if can_act else f"{reference} | For your visibility",
+            message,
+            f"request:{request_id}:approval-required:{recipient.id}",
         )
 
 
@@ -397,53 +414,19 @@ def send_pending_notifications(
 
 
 def trigger_submission_notification_delivery(request_id: int) -> None:
-    run_url = os.environ.get("NOTIFICATION_JOB_RUN_URL", "").strip()
-    if not run_url:
-        logger.warning(
-            "submission notification job is not configured",
-            extra={"request_id": request_id, "action": "notification.job_url_missing", "state": "SKIPPED"},
-        )
-        return
+    trigger_worker_job(
+        "NOTIFICATION_JOB_RUN_URL",
+        ["-m", "shared.worker", "--mode", "notifications", "--request-id", str(request_id)],
+        {"request_id": request_id},
+    )
 
-    session = None
-    try:
-        from google.auth import default
-        from google.auth.transport.requests import AuthorizedSession
 
-        credentials, _ = default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
-        session = AuthorizedSession(credentials)
-        response = session.post(
-            run_url,
-            json={
-                "overrides": {
-                    "containerOverrides": [
-                        {
-                            "name": "worker",
-                            "args": [
-                                "-m",
-                                "shared.worker",
-                                "--mode",
-                                "notifications",
-                                "--request-id",
-                                str(request_id),
-                            ],
-                        }
-                    ]
-                }
-            },
-            timeout=10,
-        )
-        response.raise_for_status()
-    except Exception:
-        logger.exception(
-            "submission notification job could not be started",
-            extra={"request_id": request_id, "action": "notification.job_start_failed", "state": "PENDING"},
-        )
-    else:
-        logger.info(
-            "submission notification job started",
-            extra={"request_id": request_id, "action": "notification.job_started", "state": "STARTED"},
-        )
-    finally:
-        if session is not None:
-            session.close()
+def trigger_execution_now(request_id: int | None = None) -> None:
+    """Fires the worker job in queue mode right away instead of waiting for the
+    hourly safety-net scheduler — called right after a request becomes
+    READY_TO_EXECUTE (on submit with no approval needed, or on approval)."""
+    trigger_worker_job(
+        "EXECUTION_JOB_RUN_URL",
+        ["-m", "shared.worker", "--mode", "queue"],
+        {"request_id": request_id},
+    )
