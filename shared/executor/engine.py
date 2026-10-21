@@ -1,12 +1,8 @@
 import logging
 
-from sqlalchemy import select
-from sqlalchemy.orm import Session
-
 from shared.micetro.encoding import encode
 from shared.micetro.provider import MicetroProvider
-from shared.models.execution import AuditLog, ExecutionLog
-from shared.models.requests import DnsRequest, DnsRequestItem
+from shared.models.requests import DnsRequestItem
 from shared.models.zones import DnsZone
 
 logger = logging.getLogger("executor")
@@ -16,104 +12,6 @@ class DriftConflictError(Exception):
     """Raised when a fresh Micetro lookup shows the record no longer matches
     the snapshot taken at request-creation time — refuse to execute rather
     than overwrite/remove a change nobody reviewed."""
-
-
-def trigger_execution(db: Session, request_id: int) -> None:
-    """Idempotent entry point — executes requests that are READY_TO_EXECUTE.
-    Uses row-level locking (with_for_update) to prevent concurrency race
-    conditions where multiple workers or duplicate approval triggers could
-    execute the same request concurrently.
-    """
-    request = db.execute(
-        select(DnsRequest).where(DnsRequest.id == request_id).with_for_update()
-    ).scalar_one_or_none()
-
-    if request is None or request.status != "READY_TO_EXECUTE":
-        return
-
-    zone = db.get(DnsZone, request.zone_id)
-    if zone is None:
-        request.status = "FAILED"
-        request.failure_reason = f"Referenced zone {request.zone_id} not found"
-        db.commit()
-        return
-
-    _execute_items(db, request, zone)
-
-
-def _execute_items(db: Session, request: DnsRequest, zone: DnsZone) -> None:
-    request.status = "PROCESSING"
-    db.commit()
-    logger.info(
-        "DNS request execution started",
-        extra={"request_id": request.id, "action": "dns_request.execution_started", "state": "PROCESSING"},
-    )
-
-    provider = MicetroProvider()
-    pending_items = [item for item in request.items if item.status == "PENDING"]
-    any_failed = False
-    any_succeeded = False
-
-    for item in pending_items:
-        logger.info(
-            "DNS operation execution started",
-            extra={
-                "request_id": request.id,
-                "operation_id": item.id,
-                "action": f"dns_operation.{item.action.lower()}.started",
-                "state": "PROCESSING",
-            },
-        )
-        try:
-            _execute_one_item(provider, zone, item)
-            item.status = "SUCCEEDED"
-            any_succeeded = True
-            db.add(ExecutionLog(request_item_id=item.id, provider="micetro", result="SUCCESS"))
-        except Exception as exc:
-            item.status = "CONFLICT" if isinstance(exc, DriftConflictError) else "FAILED"
-            item.error_message = str(exc)
-            any_failed = True
-            db.add(ExecutionLog(request_item_id=item.id, provider="micetro", result="FAILURE", error_message=str(exc)))
-
-        db.add(
-            AuditLog(
-                request_id=request.id,
-                action=f"EXECUTE_{item.action}",
-                entity_type="dns_request_item",
-                entity_id=str(item.id),
-                new_value=item.new_value,
-                extra={"status": item.status, "fqdn": item.fqdn, "record_type": item.record_type},
-            )
-        )
-        logger.info(
-            "DNS operation execution finished",
-            extra={
-                "request_id": request.id,
-                "operation_id": item.id,
-                "action": f"dns_operation.{item.action.lower()}.finished",
-                "state": item.status,
-                "outcome": "SUCCESS" if item.status == "SUCCEEDED" else "FAILURE",
-                "provider": "micetro",
-            },
-        )
-        db.commit()
-
-    if any_failed and any_succeeded:
-        request.status = "PARTIAL_FAILURE"
-    elif any_failed:
-        request.status = "FAILED"
-    else:
-        request.status = "COMPLETED"
-    db.commit()
-    logger.info(
-        "DNS request execution finished",
-        extra={
-            "request_id": request.id,
-            "action": "dns_request.execution_finished",
-            "state": request.status,
-            "outcome": "FAILURE" if any_failed else "SUCCESS",
-        },
-    )
 
 
 def _execute_one_item(provider: MicetroProvider, zone: DnsZone, item: DnsRequestItem) -> None:

@@ -70,9 +70,12 @@ def resolve_approval_gate(session: Session, zone: DnsZone, items) -> GateResolut
             # DELETE items (and any item the caller didn't supply a value for)
             # carry no new content — fall back to the record's current/previous
             # value so content-pattern rules (e.g. SPF) still see what's being
-            # removed instead of silently skipping the check.
+            # removed instead of silently skipping the check. Only meaningful
+            # for TXT today (the only content_pattern_approval field is "text");
+            # other types' raw wire value (an IP, hostname, etc.) isn't TXT text
+            # and shouldn't be matched against TXT-content patterns.
             previous = getattr(item, "expected_current_value", None)
-            if previous and previous.get("value") is not None:
+            if item.record_type == "TXT" and previous and previous.get("value") is not None:
                 value = {"text": previous["value"]}
         item_result = policy.evaluate_item(zone, item.action, item.record_type, item.fqdn, value)
         policy_result.merge(item_result)
