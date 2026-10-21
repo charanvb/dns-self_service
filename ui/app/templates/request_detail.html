@@ -11,7 +11,10 @@
 
 <div class="page">
   <a class="back-link" href="/requests">&larr; Back to my requests</a>
-  <h1 class="welcome" id="request-title">DNS Request</h1>
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
+    <h1 class="welcome" id="request-title">DNS Request</h1>
+    <button id="refresh-btn" class="btn btn-secondary btn-sm" type="button" title="Refresh">&#8635; Refresh</button>
+  </div>
   <div id="content"></div>
   <h2 style="margin-top:28px;">Timeline</h2>
   <div id="timeline-content"></div>
@@ -161,6 +164,7 @@ document.getElementById("logout-btn").addEventListener("click", async () => {
   await fetch("/auth/logout", { method: "POST" });
   window.location.href = "/login";
 });
+document.getElementById("refresh-btn").addEventListener("click", load);
 load();
 </script>
 {% endblock %}

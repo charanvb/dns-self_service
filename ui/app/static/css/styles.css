@@ -912,35 +912,38 @@ tr.audit-details td pre {
   border-radius: var(--radius);
   padding: 14px 16px;
   background: #f8fafd;
+  max-width: 480px;
 }
 .zone-match-row {
   display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 4px 0;
-  font-size: 0.88rem;
+  align-items: baseline;
+  gap: 14px;
+  padding: 5px 0;
+  font-size: 0.9rem;
 }
 .zone-match-label {
+  flex: 0 0 150px;
   color: var(--text-muted);
   font-weight: 600;
 }
 .zone-match-value {
   font-family: var(--mono);
   font-weight: 600;
-  text-align: right;
   overflow-wrap: anywhere;
 }
 .zone-match-zone { color: var(--brand-blue-dark); }
 .zone-match-clear {
-  margin-top: 10px;
-  background: none;
-  border: none;
+  margin-top: 12px;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 6px;
   color: var(--brand-blue-dark);
   cursor: pointer;
-  font-size: 0.82rem;
-  font-weight: 600;
-  padding: 0;
+  font-size: 0.88rem;
+  font-weight: 700;
+  padding: 7px 14px;
 }
+.zone-match-clear:hover { border-color: var(--brand-blue); background: #eef4ff; }
 
 /* Record existence check (after zone is picked) */
 .record-row.has-actions {

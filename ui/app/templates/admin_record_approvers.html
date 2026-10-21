@@ -17,16 +17,14 @@
 
   <div class="panel" style="margin-bottom:20px;">
     <h2>Look up / set approvers</h2>
+    <p class="hint" style="margin-top:0;">Type the full domain name of the record — we'll find its zone automatically, no zone ID needed.</p>
     <div class="field-grid">
-      <div>
-        <label>Zone ID</label>
-        <input id="lookup-zone-id" type="number" placeholder="e.g. 42" />
-      </div>
-      <div>
+      <div class="full">
         <label>Record FQDN</label>
-        <input id="lookup-fqdn" type="text" placeholder="api.example.com" />
+        <input id="lookup-fqdn" type="text" placeholder="e.g. api.example.com" autocomplete="off" />
       </div>
     </div>
+    <div id="lookup-zone-status" style="margin-top:8px;"></div>
     <button class="btn btn-secondary" id="lookup-btn" style="margin-top:12px;">Look up</button>
     <div id="lookup-result" style="margin-top:16px;"></div>
   </div>
@@ -55,13 +53,28 @@ async function loadEligibleUsers() {
   eligibleUsers = res.ok ? await res.json() : [];
 }
 
+// Resolved from the typed FQDN via /api/zones/match — the user never has to
+// know or enter a raw zone ID.
+let resolvedZoneId = null;
+
 document.getElementById("lookup-btn").addEventListener("click", async () => {
-  const zoneId = document.getElementById("lookup-zone-id").value;
   const fqdn = document.getElementById("lookup-fqdn").value.trim();
+  const statusEl = document.getElementById("lookup-zone-status");
   const el = document.getElementById("lookup-result");
-  if (!zoneId || !fqdn) { toast("Enter both a zone ID and FQDN.", "error"); return; }
-  const res = await fetch(`/api/zones/${zoneId}/record-approvers?fqdn=${encodeURIComponent(fqdn)}`);
-  if (!res.ok) { el.innerHTML = `<div class="empty-state">Zone not found.</div>`; return; }
+  resolvedZoneId = null;
+  el.innerHTML = "";
+  if (!fqdn) { toast("Enter the record's FQDN.", "error"); return; }
+  statusEl.innerHTML = `<span class="hint loading-pulse">Looking up the zone for '${escapeHtml(fqdn)}'...</span>`;
+  const zoneRes = await fetch("/api/zones/match?fqdn=" + encodeURIComponent(fqdn));
+  const zoneData = zoneRes.ok ? await zoneRes.json() : { zone: null };
+  if (!zoneData.zone) {
+    statusEl.innerHTML = `<div class="form-error" style="display:block;">This domain isn't managed by DNS Self-Service.</div>`;
+    return;
+  }
+  resolvedZoneId = zoneData.zone.id;
+  statusEl.innerHTML = `<span class="hint">Zone: <strong>${escapeHtml(zoneData.zone.zone_name)}</strong></span>`;
+  const res = await fetch(`/api/zones/${resolvedZoneId}/record-approvers?fqdn=${encodeURIComponent(fqdn)}`);
+  if (!res.ok) { el.innerHTML = `<div class="empty-state">Could not look up approvers for this record.</div>`; return; }
   const data = await res.json();
   const checkboxes = eligibleUsers.map(u => `
     <label style="display:block; margin:4px 0;">
@@ -79,7 +92,7 @@ document.getElementById("lookup-btn").addEventListener("click", async () => {
   if (proposeBtn) {
     proposeBtn.addEventListener("click", async () => {
       const user_ids = Array.from(document.querySelectorAll(".approver-check:checked")).map(cb => parseInt(cb.value, 10));
-      const res2 = await fetch(`/api/zones/${zoneId}/record-approvers/propose`, {
+      const res2 = await fetch(`/api/zones/${resolvedZoneId}/record-approvers/propose`, {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ fqdn, user_ids, comment: "Updated via CloudOps admin page" }),
       });

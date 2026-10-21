@@ -75,7 +75,7 @@ def backup_azure_zone(zone_name: str, public_reference: str) -> AzureZoneBackupR
     from azure.identity import ClientAssertionCredential
     from azure.mgmt.dns import DnsManagementClient
     from azure.mgmt.resource.resources import ResourceManagementClient
-    from azure.storage.blob import BlobServiceClient
+    from azure.storage.blob import BlobServiceClient, ContentSettings
     from google.auth.transport.requests import Request
     from google.oauth2.id_token import fetch_id_token
 
@@ -123,7 +123,7 @@ def backup_azure_zone(zone_name: str, public_reference: str) -> AzureZoneBackupR
         ]
         now = datetime.now(timezone.utc)
         timestamp = now.strftime("%Y%m%dT%H%M%SZ")
-        filename = f"{zone_name.rstrip('.').lower()}-{public_reference}-{timestamp}.json"
+        filename = f"{zone_name.rstrip('.').lower()}-{public_reference}-{timestamp}.txt"
         backup = {
             "backup_timestamp_utc": now.isoformat(),
             "subscription_id": subscription_id,
@@ -142,7 +142,9 @@ def backup_azure_zone(zone_name: str, public_reference: str) -> AzureZoneBackupR
             blob=filename,
         )
         backup_bytes = json.dumps(backup, indent=2, ensure_ascii=False, default=str).encode("utf-8")
-        blob_client.upload_blob(backup_bytes, overwrite=False)
+        blob_client.upload_blob(
+            backup_bytes, overwrite=False, content_settings=ContentSettings(content_type="text/plain; charset=utf-8")
+        )
         properties = blob_client.get_blob_properties()
         if properties.size != len(backup_bytes):
             raise RuntimeError("Uploaded Azure DNS backup size does not match the source")

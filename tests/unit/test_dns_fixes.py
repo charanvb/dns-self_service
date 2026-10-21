@@ -265,7 +265,25 @@ class TestTxtMultiValueCreateConflict(unittest.TestCase):
             _execute_create(provider, zone, item)
         provider.create_record.assert_not_called()
 
-    def test_a_record_any_existing_is_still_a_conflict(self):
+    def test_a_record_distinct_value_is_not_a_conflict(self):
+        # DNS allows multiple A records (round-robin) at the same name — a
+        # different IP at an existing name is a new value, not a duplicate.
+        from shared.dns_provider.base import RecordDTO
+        from shared.executor.engine import _execute_create
+
+        zone = MagicMock(micetro_ref="dnsZones/1", zone_name="example.com")
+        provider = MagicMock()
+        provider.find_records_by_name.return_value = [
+            RecordDTO(ref="dnsRecords/2", zone_ref="dnsZones/1", name="server.example.com",
+                      record_type="A", ttl="3600", data="10.0.0.1"),
+        ]
+        item = self._make_item("A", "server.example.com", None)
+        item.new_value = {"ipv4": "10.0.0.2"}
+
+        _execute_create(provider, zone, item)
+        provider.create_record.assert_called_once()
+
+    def test_a_record_exact_duplicate_value_is_a_conflict(self):
         from shared.dns_provider.base import RecordDTO
         from shared.executor.engine import _execute_create, DriftConflictError
 
@@ -276,7 +294,7 @@ class TestTxtMultiValueCreateConflict(unittest.TestCase):
                       record_type="A", ttl="3600", data="10.0.0.1"),
         ]
         item = self._make_item("A", "server.example.com", None)
-        item.new_value = {"ipv4": "10.0.0.2"}
+        item.new_value = {"ipv4": "10.0.0.1"}
 
         with self.assertRaises(DriftConflictError):
             _execute_create(provider, zone, item)

@@ -45,8 +45,9 @@ def _zone_admin_ids(session: Session, zone_id: int) -> set[int]:
 
 
 def _record_approver_ids(session: Session, zone_id: int, fqdn: str) -> set[int]:
+    fqdn_norm = fqdn.strip().rstrip(".").lower()
     rows = session.execute(
-        select(RecordApprover.user_id).where(RecordApprover.zone_id == zone_id, RecordApprover.fqdn == fqdn)
+        select(RecordApprover.user_id).where(RecordApprover.zone_id == zone_id, RecordApprover.fqdn == fqdn_norm)
     ).all()
     return {row[0] for row in rows}
 
@@ -65,6 +66,14 @@ def resolve_approval_gate(session: Session, zone: DnsZone, items) -> GateResolut
         value = getattr(item, "value", None)
         if value is None:
             value = getattr(item, "new_value", None)
+        if not value:
+            # DELETE items (and any item the caller didn't supply a value for)
+            # carry no new content — fall back to the record's current/previous
+            # value so content-pattern rules (e.g. SPF) still see what's being
+            # removed instead of silently skipping the check.
+            previous = getattr(item, "expected_current_value", None)
+            if previous and previous.get("value") is not None:
+                value = {"text": previous["value"]}
         item_result = policy.evaluate_item(zone, item.action, item.record_type, item.fqdn, value)
         policy_result.merge(item_result)
 

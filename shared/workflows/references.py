@@ -14,6 +14,6 @@ def allocate_request_reference(session) -> str:
         set_={"last_number": DnsRequestReferenceCounter.last_number + 1},
     ).returning(DnsRequestReferenceCounter.last_number)
     sequence = session.execute(statement).scalar_one()
-    if sequence > 99:
-        raise RuntimeError("Daily DNS request reference limit (99) has been reached")
-    return f"DNS{request_date:%d%m%y}{sequence:02d}"
+    # Zero-padded to 3 digits normally (DNS210126001) but never truncated —
+    # past 999/day the sequence just grows to 4+ digits instead of failing.
+    return f"DNS{request_date:%d%m%y}{sequence:03d}"

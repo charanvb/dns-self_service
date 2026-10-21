@@ -394,7 +394,10 @@ function runRecordCheck() {
             <button class="btn btn-danger btn-sm" data-check-delete="${idx}" type="button">Delete</button>
           </div>
         </div>`).join("") +
-      `<p class="hint" style="margin-top:12px;"><a href="#" id="record-check-create-other">+ Create a different record type at this name</a></p>`;
+      `<p class="hint" style="margin-top:12px;"><a href="#" id="record-check-create-other">+ Create a different record type at this name</a></p>` +
+      (matches.some(r => r.record_type === "CNAME")
+        ? `<p class="hint">Note: this name already has a CNAME — DNS doesn't allow a CNAME to coexist with any other record type (including TXT) at the same name.</p>`
+        : `<p class="hint">Note: a name can't have both a CNAME and any other record type (e.g. TXT) at the same time — creating a CNAME here would require removing the record(s) above first.</p>`);
     contentEl.querySelectorAll("[data-check-modify]").forEach(btn => {
       btn.addEventListener("click", () => {
         const r = matches[+btn.dataset.checkModify];
@@ -560,21 +563,48 @@ function checkCreateDuplicate(fqdn) {
   }
   const fqdnClean = fqdn.replace(/\.$/, "").toLowerCase();
 
-  // Apex is blocked for every type except TXT (SPF/DMARC/verification records
-  // legitimately live at the apex) — mirrors the backend rule.
+  // CNAME can never exist at the zone root (conflicts with required NS/SOA
+  // records there) — every other type is allowed at the apex (reached via "@").
   const zoneApexClean = state.zone.zone_name.replace(/\.$/, "").toLowerCase();
-  if (fqdnClean === zoneApexClean && state.selectedCreateType !== "TXT") {
-    warnEl.textContent = "This is the zone root — NS/SOA records there are protected for stability. "
-      + "TXT records (SPF, DMARC, domain verification) ARE allowed at the root.";
+  if (fqdnClean === zoneApexClean && state.selectedCreateType === "CNAME") {
+    warnEl.textContent = "A CNAME record can't be created at the zone root — it would conflict with the "
+      + "required NS/SOA records there. Use an A/AAAA record instead, or CNAME a subdomain.";
     warnEl.style.display = "block";
     addBtn.disabled = true;
     return;
   }
 
-  const dup = state.liveRecords.find(r =>
-    r.fqdn.replace(/\.$/, "").toLowerCase() === fqdnClean && r.record_type === state.selectedCreateType);
+  const recordsAtName = state.liveRecords.filter(r => r.fqdn.replace(/\.$/, "").toLowerCase() === fqdnClean);
+
+  // CNAME can't coexist with ANY other record type at the same name (DNS spec).
+  if (state.selectedCreateType === "CNAME" && recordsAtName.length > 0) {
+    warnEl.textContent = `'${fqdn}' already has other record(s) (${[...new Set(recordsAtName.map(r => r.record_type))].join(", ")}) — `
+      + "a CNAME can't coexist with any other record type at the same name.";
+    warnEl.style.display = "block";
+    addBtn.disabled = true;
+    return;
+  }
+  if (state.selectedCreateType !== "CNAME" && recordsAtName.some(r => r.record_type === "CNAME")) {
+    warnEl.textContent = `'${fqdn}' already has a CNAME record — no other record type can be added at the same name.`;
+    warnEl.style.display = "block";
+    addBtn.disabled = true;
+    return;
+  }
+
+  // DNS allows several independent values at the same name for these types
+  // (round-robin A/AAAA, multiple MX, multiple TXT) — only block an EXACT
+  // value duplicate, not every record at that name+type.
+  const allowsMultipleValues = ["A", "AAAA", "MX", "TXT"].includes(state.selectedCreateType);
+  const valueDict = {};
+  document.querySelectorAll("#dynamic-fields [data-field]").forEach(inp => { valueDict[inp.dataset.field] = inp.value; });
+  const encodedNewValue = normalizeRecordValueForCompare(state.selectedCreateType, encodeRecordValue(state.selectedCreateType, valueDict));
+
+  const dup = recordsAtName.find(r =>
+    r.record_type === state.selectedCreateType
+    && (!allowsMultipleValues || normalizeRecordValueForCompare(state.selectedCreateType, r.value) === encodedNewValue));
   if (dup) {
-    warnEl.textContent = `A ${state.selectedCreateType} record already exists for '${fqdn}' (value: ${dup.value}). Use Modify instead of Create.`;
+    warnEl.textContent = `A ${state.selectedCreateType} record already exists for '${fqdn}'`
+      + (allowsMultipleValues ? " with this exact value" : "") + ` (value: ${dup.value}). Use Modify instead of Create.`;
     warnEl.style.display = "block";
     addBtn.disabled = true;
     return;
@@ -584,9 +614,11 @@ function checkCreateDuplicate(fqdn) {
   // only catches records that already exist, not two new items both creating
   // the same name+type in one go.
   const queuedDup = state.items.find(i =>
-    i.action === "CREATE" && i.fqdn.replace(/\.$/, "").toLowerCase() === fqdnClean && i.record_type === state.selectedCreateType);
+    i.action === "CREATE" && i.fqdn.replace(/\.$/, "").toLowerCase() === fqdnClean && i.record_type === state.selectedCreateType
+    && (!allowsMultipleValues || normalizeRecordValueForCompare(state.selectedCreateType, encodeRecordValue(state.selectedCreateType, i.value)) === encodedNewValue));
   if (queuedDup) {
-    warnEl.textContent = `You've already added a CREATE for a ${state.selectedCreateType} record at '${fqdn}' in this request.`;
+    warnEl.textContent = `You've already added a CREATE for a ${state.selectedCreateType} record at '${fqdn}'`
+      + (allowsMultipleValues ? " with this exact value" : "") + " in this request.";
     warnEl.style.display = "block";
     addBtn.disabled = true;
   } else {

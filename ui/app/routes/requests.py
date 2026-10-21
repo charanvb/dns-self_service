@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from shared.auth.fastapi_deps import CurrentUser, get_current_user
 from shared.database.session import get_session
+from shared.micetro.encoding import encode as encode_record_value
 from shared.micetro.provider import MicetroProvider
 from shared.models.approvals import ApprovalAction, ApprovalRequest
 from shared.models.auth import User
@@ -26,7 +27,7 @@ from shared.workflows.notifications import (
     trigger_submission_notification_delivery,
 )
 from shared.workflows.queue import enqueue_request_items
-from shared.support import SUPPORT_EMAIL, contact_support
+from shared.support import contact_support
 
 from ui.app.schemas import CreateRequestIn, RequestItemOut, RequestOut
 from ui.app.schemas.requests import TimelineEventOut
@@ -107,17 +108,18 @@ def create_request(
             validate_fqdn(fqdn_raw, zone.zone_name, record_type=item.record_type)
             ttl = validate_ttl(item.ttl if item.ttl is not None else DEFAULT_TTL)
 
-            # Zone apex holds critical NS/SOA/root records — block self-service
-            # changes there for every action EXCEPT TXT (SPF/DMARC/domain-
-            # verification records legitimately live at the apex).
+            # Zone apex holds critical NS/SOA/root records. CNAME can never
+            # coexist with those (or anything else) at a name per the DNS spec,
+            # so it's always blocked at the apex. Every other type is allowed
+            # at the apex — reaching it requires the explicit "@" alias (handled
+            # above) rather than an accidental match.
             fqdn_clean = fqdn_raw.rstrip(".").lower()
             is_apex = fqdn_clean == zone.zone_name.rstrip(".").lower()
-            if is_apex and item.record_type != "TXT":
+            if is_apex and item.record_type == "CNAME":
                 raise ValidationError(
                     "fqdn",
-                    f"'{fqdn_raw}' is the root domain itself — NS/SOA records there are protected for "
-                    "stability. TXT records (SPF, DMARC, domain verification) ARE allowed at the root. "
-                    f"For anything else at the root, contact CloudOps at {SUPPORT_EMAIL}.",
+                    "A CNAME record can't be created at the zone root — it would conflict with the "
+                    "required NS/SOA records there. Use an A/AAAA record instead, or CNAME a subdomain.",
                 )
 
             expected_current_value = None
@@ -125,13 +127,14 @@ def create_request(
 
             if item.action == "CREATE":
                 new_value = validate_record_value(item.record_type, item.value)
-                # TXT is the one record type that legitimately needs several
-                # independent values at the same name (SPF, domain-verification
-                # TXTs, etc.) — dedupe by exact text instead of blocking on type.
-                allows_multiple_values = item.record_type == "TXT"
+                # DNS allows several independent values at the same name for
+                # these types (round-robin A/AAAA, multiple MX, multiple TXT) —
+                # dedupe by exact encoded value instead of blocking on type.
+                allows_multiple_values = item.record_type in ("A", "AAAA", "MX", "TXT")
+                encoded_value = encode_record_value(item.record_type, new_value)
 
                 if allows_multiple_values:
-                    create_key = (fqdn_clean, item.record_type, new_value.get("text", ""))
+                    create_key = (fqdn_clean, item.record_type, encoded_value)
                 else:
                     create_key = (fqdn_clean, item.record_type)
                 if create_key in create_keys_seen:
@@ -139,6 +142,25 @@ def create_request(
                         "fqdn",
                         f"This request already has another CREATE for a {item.record_type} record at "
                         f"'{fqdn_raw}'. Combine them into one change.",
+                    )
+
+                # CNAME can't coexist with ANY other record at the same name
+                # (DNS spec) — check both directions regardless of which type
+                # already exists there.
+                existing_at_name = get_records_for_name(fqdn_clean, None)
+                existing_at_name = [r for r in existing_at_name if r.name.rstrip(".").lower() == fqdn_clean]
+                if item.record_type == "CNAME" and existing_at_name:
+                    raise ValidationError(
+                        "fqdn",
+                        f"'{fqdn_raw}' already has other record(s) ({', '.join(sorted({r.record_type for r in existing_at_name}))}) "
+                        "— a CNAME can't coexist with any other record type at the same name. Remove the "
+                        "others first, or use a different name.",
+                    )
+                if item.record_type != "CNAME" and any(r.record_type == "CNAME" for r in existing_at_name):
+                    raise ValidationError(
+                        "fqdn",
+                        f"'{fqdn_raw}' already has a CNAME record — no other record type can be added at "
+                        "the same name. Remove the CNAME first, or use a different name.",
                     )
 
                 records = get_records_for_name(fqdn_clean, item.record_type)
@@ -151,7 +173,7 @@ def create_request(
                     (
                         r for r in records
                         if r.name.rstrip(".").lower() == fqdn_clean and r.record_type == item.record_type
-                        and (not allows_multiple_values or r.data == new_value.get("text", ""))
+                        and (not allows_multiple_values or r.data == encoded_value)
                     ),
                     None,
                 )
@@ -240,7 +262,11 @@ def create_request(
         db.rollback()
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, {"field": exc.field, "message": exc.message})
 
-    gate = resolve_approval_gate(db, zone, body.items)
+    # Use the normalized/persisted item_rows (trailing dot stripped, "@" already
+    # resolved to the zone apex, real values attached) — NOT the raw body.items
+    # — so record-approver/policy matching sees the same fqdn+value the rest
+    # of the system does instead of silently missing matches.
+    gate = resolve_approval_gate(db, zone, item_rows)
     policy_result = gate.policy_result
     if not policy_result.allowed:
         db.rollback()

@@ -22,6 +22,24 @@ function fieldLabel(recordType, fieldName) {
   return def ? def.label : fieldName;
 }
 
+// Mirrors shared/micetro/encoding.py's wire-format encoder, for client-side
+// duplicate-value comparisons against live Micetro records (whose `value` is
+// that same wire format) — keep these two in sync.
+function encodeRecordValue(recordType, valueDict) {
+  if (recordType === "A") return valueDict.ipv4 || "";
+  if (recordType === "AAAA") return valueDict.ipv6 || "";
+  if (recordType === "CNAME") return valueDict.target || "";
+  if (recordType === "TXT") return valueDict.text || "";
+  if (recordType === "MX") return `${valueDict.priority ?? ""} ${valueDict.target ?? ""}`;
+  return "";
+}
+
+// Normalizes for comparison (MX's live value may be tab- or space-separated).
+function normalizeRecordValueForCompare(recordType, raw) {
+  const text = String(raw ?? "").trim();
+  return recordType === "MX" ? text.split(/\s+/).join(" ") : text;
+}
+
 // Validates ONE field's value in isolation — used by every record type with a
 // single value field (A/AAAA/CNAME/TXT), and per-field for MX below.
 function validateRecordValueSyntax(recordType, value) {

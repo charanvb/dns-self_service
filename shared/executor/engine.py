@@ -132,11 +132,12 @@ def _execute_create(provider: MicetroProvider, zone: DnsZone, item: DnsRequestIt
 
     # Re-check for a duplicate right before writing — closes the TOCTOU window
     # between request creation/approval and execution (could be hours/days).
-    # TXT allows several independent values per name, so only an exact-text
-    # match counts as a conflicting duplicate there; every other type still
-    # treats any existing record of the same type+name as a conflict.
+    # DNS allows several independent values at the same name for these types
+    # (round-robin A/AAAA, multiple MX, multiple TXT), so only an exact-value
+    # match counts as a conflicting duplicate there; CNAME still treats any
+    # existing record of the same type+name as a conflict.
     fqdn_clean = item.fqdn.rstrip(".").lower()
-    allows_multiple_values = item.record_type == "TXT"
+    allows_multiple_values = item.record_type in ("A", "AAAA", "MX", "TXT")
     data = encode(item.record_type, item.new_value or {})
     existing = provider.find_records_by_name(
         zone.micetro_ref, fqdn=item.fqdn, record_type=item.record_type, zone_name=zone.zone_name
