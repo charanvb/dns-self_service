@@ -38,6 +38,24 @@ class TestFqdnValidation(unittest.TestCase):
         val2 = validate_cname({"target": "_dmarc.customdomain.org."})
         self.assertEqual(val2["target"], "_dmarc.customdomain.org.")
 
+    def test_cname_target_rejects_ipv4_literal(self):
+        with self.assertRaises(ValidationError) as ctx:
+            validate_cname({"target": "10.0.0.1"})
+        self.assertIn("IP address", str(ctx.exception))
+
+    def test_cname_target_rejects_ipv6_literal(self):
+        # IPv6's colons already fail the hostname-shape check before the
+        # IP-literal check runs — still correctly rejected either way.
+        with self.assertRaises(ValidationError):
+            validate_cname({"target": "2001:db8::1"})
+
+    def test_mx_target_rejects_ip_literal(self):
+        from shared.validation.registry import validate_record_value
+
+        with self.assertRaises(ValidationError) as ctx:
+            validate_record_value("MX", {"priority": 10, "target": "10.0.0.1"})
+        self.assertIn("IP address", str(ctx.exception))
+
 
 class TestMxRecordSupport(unittest.TestCase):
     # MX was previously removed (unverified Micetro data-tab-layout) but was

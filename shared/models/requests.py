@@ -11,13 +11,14 @@ from shared.models.mixins import TimestampMixin
 
 # Keep as plain strings (not native Postgres enums) so adding a new status later
 # is a simple CHECK-constraint migration, not an ALTER TYPE.
+# "VALIDATED"/"APPROVED" were removed (migration 0015) — never actually
+# assigned anywhere; the flow goes SUBMITTED straight to PENDING_APPROVAL/
+# READY_TO_EXECUTE.
 REQUEST_STATUSES = (
     "SUBMITTED",
     "VALIDATING",
     "REJECTED",
-    "VALIDATED",
     "PENDING_APPROVAL",
-    "APPROVED",
     "READY_TO_EXECUTE",
     "BACKUP_IN_PROGRESS",
     "BACKUP_FAILED",

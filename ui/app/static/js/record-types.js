@@ -40,6 +40,21 @@ function normalizeRecordValueForCompare(recordType, raw) {
   return recordType === "MX" ? text.split(/\s+/).join(" ") : text;
 }
 
+// Mirrors shared/validation/record_types/cname.py's _is_ip_literal — CNAME
+// and MX targets must be hostnames, not IP literals.
+function isIpLiteral(candidate) {
+  const text = candidate.endsWith(".") ? candidate.slice(0, -1) : candidate;
+  if (/^(0|[1-9]\d{0,2})(\.(0|[1-9]\d{0,2})){3}$/.test(text)) {
+    return text.split(".").every(part => Number(part) <= 255);
+  }
+  try {
+    new URL(`http://[${text}]/`);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // Validates ONE field's value in isolation — used by every record type with a
 // single value field (A/AAAA/CNAME/TXT), and per-field for MX below.
 function validateRecordValueSyntax(recordType, value) {
@@ -67,6 +82,9 @@ function validateRecordValueSyntax(recordType, value) {
     const validLabel = /^[A-Za-z0-9_](?:[A-Za-z0-9_-]{0,61}[A-Za-z0-9_])?$/;
     if (candidate.length > 253 || labels.some(label => label.length > 63 || !validLabel.test(label))) {
       return "Enter a DNS hostname only (no URL scheme, path, or port)";
+    }
+    if (isIpLiteral(candidate)) {
+      return "CNAME must point to a hostname, not an IP address — use an A/AAAA record to point directly at an IP";
     }
   } else if (recordType === "TXT") {
     if (raw.length > 2048) return "TXT value cannot exceed 2048 characters";
@@ -100,6 +118,8 @@ function validateRecordValueSyntaxAllFields(recordType, valueDict) {
     if (!target) errors.target = "Mail server hostname is required";
     else if (target.length > 253 || labels.some(label => label.length > 63 || !validLabel.test(label))) {
       errors.target = "Enter a plain hostname only, e.g. mail.example.com";
+    } else if (isIpLiteral(target)) {
+      errors.target = "MX must point to a mail server's hostname, not an IP address, e.g. mail.example.com";
     }
     return errors;
   }

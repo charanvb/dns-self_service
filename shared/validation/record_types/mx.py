@@ -1,5 +1,5 @@
 from shared.validation.common import ValidationError
-from shared.validation.record_types.cname import _HOSTNAME_RE, _MAX_HOSTNAME_LEN
+from shared.validation.record_types.cname import _HOSTNAME_RE, _MAX_HOSTNAME_LEN, _is_ip_literal
 
 
 def validate(value: dict) -> dict:
@@ -20,5 +20,11 @@ def validate(value: dict) -> dict:
         raise ValidationError(
             "target",
             f"'{target}' isn't a valid mail server hostname. Enter a plain hostname only, e.g. mail.example.com",
+        )
+    if _is_ip_literal(target):
+        raise ValidationError(
+            "target",
+            f"'{target}' is an IP address, not a hostname — MX must point to a mail server's domain name "
+            "(e.g. mail.example.com), per RFC 5321.",
         )
     return {"priority": priority, "target": target}
