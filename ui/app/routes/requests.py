@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from shared.auth.fastapi_deps import CurrentUser, get_current_user
-from shared.database.session import get_session
+from shared.database.session import get_session, get_session_factory
 from shared.micetro.encoding import encode as encode_record_value
 from shared.micetro.provider import MicetroProvider
 from shared.models.approvals import ApprovalAction, ApprovalRequest
@@ -23,6 +23,7 @@ from shared.workflows.notifications import (
     enqueue_approval_required_for_users,
     enqueue_request_decision,
     enqueue_submission_notifications,
+    send_pending_notifications,
     trigger_execution_now,
     trigger_submission_notification_delivery,
 )
@@ -468,7 +469,24 @@ def get_request_timeline(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Request not found")
     is_owner = request_row.requestor_id == user.user_id
     is_cloudops = user.has_role("CLOUDOPS_ADMIN")
-    if not (is_owner or is_cloudops or user.has_role("ZONE_ADMIN")):
+    is_zone_admin = user.has_role("ZONE_ADMIN") and db.execute(
+        select(ZoneAdmin.id).where(
+            ZoneAdmin.zone_id == request_row.zone_id, ZoneAdmin.user_id == user.user_id
+        )
+    ).first() is not None
+
+    is_notified_approver = False
+    latest_approval_for_auth = db.execute(
+        select(ApprovalRequest).where(ApprovalRequest.request_id == request_id).order_by(ApprovalRequest.id.desc())
+    ).scalars().first()
+    if latest_approval_for_auth is not None:
+        zone_for_check = db.get(DnsZone, request_row.zone_id)
+        if zone_for_check is not None:
+            resolution = resolve_approval_gate(db, zone_for_check, request_row.items)
+            is_notified_approver = (
+                user.user_id in resolution.notify_user_ids or user.user_id in resolution.authoritative_user_ids
+            )
+    if not (is_owner or is_cloudops or is_zone_admin or is_notified_approver):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Not authorized to view this request")
 
     events: list[TimelineEventOut] = []
@@ -509,9 +527,7 @@ def get_request_timeline(
             )
         )
 
-    latest_approval = db.execute(
-        select(ApprovalRequest).where(ApprovalRequest.request_id == request_id).order_by(ApprovalRequest.id.desc())
-    ).scalars().first()
+    latest_approval = latest_approval_for_auth
     if latest_approval is not None:
         events.append(
             TimelineEventOut(
@@ -576,6 +592,7 @@ def get_request_timeline(
 @router.post("/{request_id}/cancel", response_model=RequestOut)
 def cancel_request(
     request_id: int,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_session),
     user: CurrentUser = Depends(get_current_user),
 ):
@@ -625,6 +642,9 @@ def cancel_request(
     )
     db.commit()
     db.refresh(request_row)
+    background_tasks.add_task(
+        send_pending_notifications, get_session_factory(), request_id=request_row.id, event_types=("REQUEST_CANCELLED",)
+    )
     logger.info(
         "DNS request cancelled by requestor",
         extra={
