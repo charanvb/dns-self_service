@@ -883,6 +883,82 @@ tr.audit-details td pre {
 .reconcile-card .live-status.LOOKUP_FAILED { background: #eef0f4; color: var(--text-muted); }
 .reconcile-card .actions { display: flex; gap: 10px; margin-top: 12px; }
 
+/* Request detail — top summary card (reference, state, domain, requestor, decision) */
+.request-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 14px 24px;
+  padding-bottom: 18px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid var(--border);
+}
+.request-summary-label {
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+.request-summary-value {
+  font-size: 0.92rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* Zone match — what the user typed vs. the zone it resolved to */
+.zone-match-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  background: #f8fafd;
+}
+.zone-match-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+  font-size: 0.88rem;
+}
+.zone-match-label {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+.zone-match-value {
+  font-family: var(--mono);
+  font-weight: 600;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.zone-match-zone { color: var(--brand-blue-dark); }
+.zone-match-clear {
+  margin-top: 10px;
+  background: none;
+  border: none;
+  color: var(--brand-blue-dark);
+  cursor: pointer;
+  font-size: 0.82rem;
+  font-weight: 600;
+  padding: 0;
+}
+
+/* Record existence check (after zone is picked) */
+.record-row.has-actions {
+  grid-template-columns: auto 1fr auto;
+  cursor: default;
+}
+.record-row.has-actions:hover { border-color: var(--border); background: none; }
+.record-row-actions {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+.btn-sm {
+  padding: 5px 12px;
+  font-size: 0.8rem;
+}
+
 /* Request detail timeline — one unified chain of events */
 .timeline {
   position: relative;

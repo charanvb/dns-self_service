@@ -75,9 +75,24 @@ async function load() {
         ${r.status === "REJECTED" ? `<br><a href="/requests/new">Submit a new request &rarr;</a>` : ""}
       </div>`
     : "";
+  const summaryFields = [
+    ["Request #", r.reference],
+    ["State", `<span class="status-badge ${escapeHtml(r.status)}">${escapeHtml(r.status.replace("_"," "))}</span>`],
+    ["Domain", r.zone_name || ""],
+    ["Opened by", r.requested_by ? `${escapeHtml(r.requested_by)}${r.requested_by_email ? ` (${escapeHtml(r.requested_by_email)})` : ""}` : ""],
+    ["Opened at", r.created_at ? new Date(r.created_at).toLocaleString() : ""],
+    ["Approved by", r.decided_by ? `${escapeHtml(r.decided_by)}${r.decided_at ? ` &middot; ${new Date(r.decided_at).toLocaleString()}` : ""}` : (r.approval_status === "PENDING" ? "Awaiting approval" : "")],
+  ].filter(([, v]) => v);
+  const summaryHtml = `<div class="request-summary-grid">` +
+    summaryFields.map(([label, value]) => `
+      <div class="request-summary-item">
+        <div class="request-summary-label">${escapeHtml(label)}</div>
+        <div class="request-summary-value">${label === "State" || label === "Approved by" ? value : escapeHtml(value)}</div>
+      </div>`).join("") + `</div>`;
+
   el.innerHTML = `
     <div class="panel">
-      <p><span class="status-badge ${escapeHtml(r.status)}">${escapeHtml(r.status.replace("_"," "))}</span></p>
+      ${summaryHtml}
       ${r.justification ? `<p class="hint">${escapeHtml(r.justification)}</p>` : ""}
       ${reasonBanner}
       ${canDecide ? `
@@ -89,7 +104,7 @@ async function load() {
       <div class="approval-actions">
         <button id="cancel-btn" class="btn btn-secondary">Cancel request</button>
       </div>` : ""}
-      <h2>Changes</h2>
+      <h2>Record(s) &amp; action requested</h2>
       ${rows}
     </div>`;
 

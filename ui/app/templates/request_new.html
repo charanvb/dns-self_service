@@ -15,7 +15,7 @@
 
   <div class="steps">
     <div class="step" data-step="zone">1. Zone</div>
-    <div class="step" data-step="action">2. Action</div>
+    <div class="step" data-step="action">2. Record</div>
     <div class="step" data-step="details">3. Details</div>
     <div class="step" data-step="review">4. Review &amp; Submit</div>
   </div>
@@ -37,7 +37,26 @@
     </div>
   </div>
 
-  <!-- Step 2: Action -->
+  <!-- Step 2: Record check — tells the user upfront whether this exact record
+       already exists, instead of making them pick an action blind. -->
+  <div class="panel" id="panel-record-check" style="display:none;">
+    <h2>Does this record already exist?</h2>
+    <div class="search-box">
+      <input id="record-check-input" type="text" placeholder="e.g. www (leave blank for zone apex)" autocomplete="off" />
+    </div>
+    <p class="hint">Within <strong id="record-check-zone-name"></strong> — we'll check the live Micetro records.</p>
+    <div id="record-check-status" style="margin-top:10px;"></div>
+    <div id="record-check-content" style="margin-top:16px;"></div>
+    <p class="hint" style="margin-top:18px;">
+      <a href="#" id="record-check-browse-link">Prefer to browse/search all records in this zone instead?</a>
+    </p>
+    <div class="btn-row">
+      <button class="btn btn-secondary" id="record-check-back">&larr; Back</button>
+      <span></span>
+    </div>
+  </div>
+
+  <!-- Step 2b: Action (manual fallback — browse/search all records) -->
   <div class="panel" id="panel-action" style="display:none;">
     <h2>What do you want to do in <span id="action-zone-name"></span>?</h2>
     <div class="action-grid">
@@ -196,9 +215,9 @@
 const state = { zone: null, action: null, items: [], recordSearchMode: null, selectedRecord: null, selectedCreateType: "A", liveRecords: null, liveRecordsLoading: false };
 
 function showPanel(id) {
-  ["panel-zone","panel-action","panel-create","panel-record-search","panel-modify-edit","panel-modify-txt","panel-delete-confirm","panel-review"]
+  ["panel-zone","panel-record-check","panel-action","panel-create","panel-record-search","panel-modify-edit","panel-modify-txt","panel-delete-confirm","panel-review"]
     .forEach(p => document.getElementById(p).style.display = (p === id ? "block" : "none"));
-  const stepMap = { "panel-zone":"zone", "panel-action":"action", "panel-create":"details",
+  const stepMap = { "panel-zone":"zone", "panel-record-check":"action", "panel-action":"action", "panel-create":"details",
     "panel-record-search":"details", "panel-modify-edit":"details", "panel-modify-txt":"details",
     "panel-delete-confirm":"details", "panel-review":"review" };
   document.querySelectorAll(".step").forEach(s => {
@@ -263,23 +282,24 @@ fqdnDetectInput.addEventListener("input", (e) => runZoneMatch(e.target.value));
 
 function selectZone(zone, typedFqdn) {
   state.zone = zone;
-  // Remember what the user actually typed so the CREATE step can prefill the
-  // label automatically instead of making them re-enter the same name.
+  // Remember what the user actually typed so the CREATE step/record-check can
+  // prefill the label automatically instead of making them re-enter the same name.
   const zoneApexClean = zone.zone_name.replace(/\.$/, "").toLowerCase();
   const typedClean = (typedFqdn || "").replace(/\.$/, "").toLowerCase();
   state.prefillLabel = typedClean && typedClean !== zoneApexClean && typedClean.endsWith("." + zoneApexClean)
     ? typedClean.slice(0, -(zoneApexClean.length + 1))
     : "";
+  state.typedFqdn = typedFqdn || zone.zone_name;
   fqdnDetectInput.value = "";
   fqdnDetectInput.disabled = true;
-  // Show BOTH what the user typed and the zone it matched to — just the zone
-  // name alone reads as "did it use what I typed?" confusion.
-  document.getElementById("zone-selected").innerHTML =
-    `<span class="selected-zone-chip">` +
-    (typedFqdn ? `${escapeHtml(typedFqdn)} &rarr; ` : "") +
-    `${escapeHtml(zone.zone_name)}` +
-    (zone.requires_approval ? ' <span class="badge">Approval required</span>' : "") +
-    ` <button id="zone-clear">&times;</button></span>`;
+  // Clearly separate what the user typed from the zone it resolved to —
+  // a single chip with an inline arrow read as ambiguous about which was which.
+  document.getElementById("zone-selected").innerHTML = `
+    <div class="zone-match-card">
+      <div class="zone-match-row"><span class="zone-match-label">You entered</span><span class="zone-match-value">${escapeHtml(typedFqdn || zone.zone_name)}</span></div>
+      <div class="zone-match-row"><span class="zone-match-label">Closest matching zone</span><span class="zone-match-value zone-match-zone">${escapeHtml(zone.zone_name)}${zone.requires_approval ? ' <span class="badge">Approval required</span>' : ""}</span></div>
+      <button id="zone-clear" class="zone-match-clear" type="button">&times; Change domain</button>
+    </div>`;
   document.getElementById("zone-clear").addEventListener("click", () => {
     if (state.items.length > 0) {
       toast("This request already has changes for " + state.zone.zone_name + ". Submit or remove them before picking a different zone.", "error");
@@ -331,11 +351,103 @@ async function loadLiveRecords() {
 
 document.getElementById("zone-next").addEventListener("click", () => {
   document.getElementById("action-zone-name").textContent = state.zone.zone_name;
+  document.getElementById("record-check-zone-name").textContent = state.zone.zone_name;
+  document.getElementById("record-check-input").value = state.prefillLabel || "";
+  showPanel("panel-record-check");
+  runRecordCheck();
+});
+
+// ---- Step 2: does the record already exist? ----
+function normalizeToZoneFqdn(input) {
+  const zoneApex = state.zone.zone_name.replace(/\.$/, "").toLowerCase();
+  let v = (input || "").trim().replace(/\.$/, "").toLowerCase();
+  if (v === "" || v === "@") return zoneApex;
+  if (v === zoneApex || v.endsWith("." + zoneApex)) return v;
+  return v + "." + zoneApex;
+}
+
+function runRecordCheck() {
+  const inputEl = document.getElementById("record-check-input");
+  const statusEl = document.getElementById("record-check-status");
+  const contentEl = document.getElementById("record-check-content");
+  if (!state.liveRecords) {
+    statusEl.innerHTML = `<span class="hint loading-pulse">Records are still loading from Micetro...</span>`;
+    contentEl.innerHTML = "";
+    return;
+  }
+  statusEl.innerHTML = "";
+  const fqdn = normalizeToZoneFqdn(inputEl.value);
+  const matches = (state.liveRecords || []).filter(r =>
+    RECORD_TYPES.includes(r.record_type) && r.fqdn.replace(/\.$/, "").toLowerCase() === fqdn
+  );
+  if (matches.length > 0) {
+    contentEl.innerHTML = `<p class="hint">Found ${matches.length} existing record(s) for <strong>${escapeHtml(fqdn)}</strong>:</p>` +
+      matches.map((r, idx) => `
+        <div class="record-row has-actions">
+          <span class="record-type-badge" data-type="${escapeHtml(r.record_type)}">${escapeHtml(r.record_type)}</span>
+          <div class="record-main">
+            <div class="fqdn">${escapeHtml(r.fqdn)}</div>
+            <div class="meta">TTL <span class="value">${escapeHtml(r.ttl)}</span> &middot; <span class="value">${escapeHtml(r.value)}</span></div>
+          </div>
+          <div class="record-row-actions">
+            <button class="btn btn-secondary btn-sm" data-check-modify="${idx}" type="button">Modify</button>
+            <button class="btn btn-danger btn-sm" data-check-delete="${idx}" type="button">Delete</button>
+          </div>
+        </div>`).join("") +
+      `<p class="hint" style="margin-top:12px;"><a href="#" id="record-check-create-other">+ Create a different record type at this name</a></p>`;
+    contentEl.querySelectorAll("[data-check-modify]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const r = matches[+btn.dataset.checkModify];
+        if (matches.length > 1 && !confirm(`This name has ${matches.length} record types. Modify the ${r.record_type} record (value: ${r.value})?`)) return;
+        state.selectedRecord = r;
+        startModifyEdit(r);
+      });
+    });
+    contentEl.querySelectorAll("[data-check-delete]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const r = matches[+btn.dataset.checkDelete];
+        if (matches.length > 1 && !confirm(`This name has ${matches.length} record types. Delete the ${r.record_type} record (value: ${r.value})?`)) return;
+        state.selectedRecord = r;
+        startDeleteConfirm(r);
+      });
+    });
+    document.getElementById("record-check-create-other").addEventListener("click", (e) => { e.preventDefault(); openCreateForFqdn(fqdn); });
+  } else {
+    contentEl.innerHTML = `
+      <div class="empty-state">
+        <p>No record exists yet for <strong>${escapeHtml(fqdn)}</strong> in ${escapeHtml(state.zone.zone_name)}.</p>
+        <button class="btn btn-primary" id="record-check-create-new" type="button">+ Create a new record now</button>
+      </div>`;
+    document.getElementById("record-check-create-new").addEventListener("click", () => openCreateForFqdn(fqdn));
+  }
+}
+
+function openCreateForFqdn(fqdn) {
+  state.action = "CREATE";
+  state.createEnteredFrom = "panel-record-check";
+  const zoneApex = state.zone.zone_name.replace(/\.$/, "").toLowerCase();
+  const label = fqdn === zoneApex ? "" : fqdn.slice(0, -(zoneApex.length + 1));
+  renderTypeChips();
+  document.getElementById("create-label").value = label;
+  updateFqdnPreview();
+  showPanel("panel-create");
+}
+
+document.getElementById("record-check-input").addEventListener("input", debounce(() => runRecordCheck(), 300));
+document.getElementById("record-check-back").addEventListener("click", () => {
+  if (state.items.length > 0) {
+    showPanel("panel-review");
+    return;
+  }
+  showPanel("panel-zone");
+});
+document.getElementById("record-check-browse-link").addEventListener("click", (e) => {
+  e.preventDefault();
   showPanel("panel-action");
 });
 
 
-// ---- Step 2: action ----
+// ---- Step 2b: action (manual fallback) ----
 document.querySelectorAll(".action-choice").forEach(el => {
   el.addEventListener("click", () => {
     document.querySelectorAll(".action-choice").forEach(e2 => e2.classList.remove("selected"));
@@ -350,10 +462,11 @@ document.getElementById("action-back").addEventListener("click", () => {
     showPanel("panel-review");
     return;
   }
-  showPanel("panel-zone");
+  showPanel("panel-record-check");
 });
 document.getElementById("action-next").addEventListener("click", () => {
   if (state.action === "CREATE") {
+    state.createEnteredFrom = "panel-action";
     renderTypeChips();
     // Prefill the label with whatever the user originally typed on step 1
     // (only the first time — don't clobber something they've since edited).
@@ -482,7 +595,7 @@ function checkCreateDuplicate(fqdn) {
   }
 }
 
-document.getElementById("create-back").addEventListener("click", () => showPanel("panel-action"));
+document.getElementById("create-back").addEventListener("click", () => showPanel(state.createEnteredFrom || "panel-action"));
 document.getElementById("create-add").addEventListener("click", () => {
   const errEl = document.getElementById("create-error");
   errEl.style.display = "none";
@@ -923,7 +1036,12 @@ async function loadApproverDetailForSelectedFqdn() {
   }
 }
 
-document.getElementById("review-add-another").addEventListener("click", () => showPanel("panel-action"));
+document.getElementById("review-add-another").addEventListener("click", () => {
+  document.getElementById("record-check-input").value = "";
+  document.getElementById("record-check-zone-name").textContent = state.zone.zone_name;
+  showPanel("panel-record-check");
+  runRecordCheck();
+});
 
 document.getElementById("submit-request").addEventListener("click", async () => {
   const errEl = document.getElementById("submit-error");

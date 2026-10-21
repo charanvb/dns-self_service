@@ -83,8 +83,16 @@ class RequestOut(BaseModel):
     id: int
     reference: str
     zone_id: int
+    zone_name: str | None = None
     status: str
     justification: str | None
+    created_at: datetime | None = None
+    requested_by: str | None = None
+    requested_by_email: str | None = None
+    # Who/what decided the approval (if any) — "Auto-approved" when no human
+    # gate applied, the deciding approver's display name otherwise.
+    decided_by: str | None = None
+    decided_at: datetime | None = None
     items: list[RequestItemOut]
     # Only populated on the creation response (not persisted) — explains why
     # the request landed in PENDING_APPROVAL / was rejected.

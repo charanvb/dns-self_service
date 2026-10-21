@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from shared.auth.fastapi_deps import CurrentUser, get_current_user
 from shared.database.session import get_session
 from shared.micetro.provider import MicetroProvider
-from shared.models.approvals import ApprovalRequest
+from shared.models.approvals import ApprovalAction, ApprovalRequest
 from shared.models.auth import User
 from shared.models.execution import AuditLog
 from shared.models.requests import DnsRequest, DnsRequestItem
@@ -381,12 +381,43 @@ def get_request(
     if not (is_owner or is_cloudops or is_zone_admin or is_notified_approver):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Not authorized to view this request")
 
+    zone = db.get(DnsZone, request_row.zone_id)
+    requestor = db.get(User, request_row.requestor_id)
+
+    decided_by: str | None = None
+    decided_at = None
+    if latest_approval is not None and latest_approval.status in ("APPROVED", "REJECTED"):
+        decision_action = (
+            db.execute(
+                select(ApprovalAction)
+                .where(ApprovalAction.approval_request_id == latest_approval.id)
+                .order_by(ApprovalAction.id.desc())
+            )
+            .scalars()
+            .first()
+        )
+        if decision_action is not None:
+            approver = db.get(User, decision_action.approver_id)
+            decided_by = approver.display_name if approver else None
+            decided_at = decision_action.created_at
+    elif latest_approval is None and request_row.status not in ("SUBMITTED", "VALIDATING", "REJECTED"):
+        # No approval gate applied at all — the request moved straight to
+        # execution, i.e. it was auto-approved.
+        decided_by = "Auto-approved"
+        decided_at = request_row.created_at
+
     return RequestOut(
         id=request_row.id,
         reference=request_row.public_reference,
         zone_id=request_row.zone_id,
+        zone_name=zone.zone_name if zone else None,
         status=request_row.status,
         justification=request_row.justification,
+        created_at=request_row.created_at,
+        requested_by=requestor.display_name if requestor else None,
+        requested_by_email=requestor.email if requestor else None,
+        decided_by=decided_by,
+        decided_at=decided_at,
         items=[RequestItemOut.from_model(r) for r in request_row.items],
         approval_request_id=latest_approval.id if latest_approval else None,
         approval_status=latest_approval.status if latest_approval else None,
