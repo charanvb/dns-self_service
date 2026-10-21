@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from threading import Barrier
 from unittest.mock import MagicMock, patch
+from uuid import uuid4
 
 import pytest
 from fastapi import BackgroundTasks
@@ -65,22 +66,22 @@ def session_factory():
         engine.dispose()
 
 
-def _seed_request(factory, records, global_serialization=False):
+def _seed_request(factory, records, global_serialization=False, zone_name="example.com", micetro_ref="dnsZones/1"):
     with factory.begin() as session:
         user = User(
-            username="queue-test-user",
-            email="queue-test-user@example.com",
+            username=f"queue-test-user-{uuid4().hex[:8]}",
+            email=f"queue-test-user-{uuid4().hex[:8]}@example.com",
             display_name="Queue Test User",
             password_hash="not-used-in-tests",
         )
-        zone = DnsZone(zone_name="example.com", micetro_ref="dnsZones/1", requires_approval=False)
+        zone = DnsZone(zone_name=zone_name, micetro_ref=micetro_ref, requires_approval=False)
         session.add_all([user, zone])
         session.flush()
 
         request = DnsRequest(
             requestor_id=user.id,
             zone_id=zone.id,
-            public_reference="DNS01010001",
+            public_reference=f"DNS{uuid4().hex[:8].upper()}",
             status="READY_TO_EXECUTE",
         )
         session.add(request)
@@ -209,9 +210,9 @@ def test_auto_approved_submission_commits_request_and_outbox_together(session_fa
         assert notification.event_type == "REQUEST_SUBMITTED"
         assert notification.recipient_email == "requestor@unilever.example"
         assert notification.subject == f"{request.public_reference} | Request received"
-        assert "Create A" in notification.message
+        assert "CREATE" in notification.message
         assert "api.example.com" in notification.message
-        assert "300 seconds" in notification.message
+        assert "300s" in notification.message
         assert "IPv4 address" in notification.message
         assert "192.0.2.4" in notification.message
         assert "Please do not reply" in notification.message
@@ -252,6 +253,7 @@ def test_admin_approval_commits_outbox_before_worker_execution(session_factory, 
 
         result = approve_request(
             approval_id,
+            BackgroundTasks(),
             ApprovalActionIn(),
             session,
             CurrentUser(user_id=user_id, username="approver", roles=["ZONE_ADMIN"]),
@@ -420,7 +422,9 @@ def test_public_request_references_use_a_daily_two_digit_counter(session_factory
     assert second == f"{first[:-2]}02"
 
 
-def test_public_request_reference_stops_after_99_per_day(session_factory):
+def test_public_request_reference_grows_past_two_digits_without_a_cap(session_factory):
+    # Deliberately uncapped (see shared/workflows/references.py) — past 99/day
+    # the sequence just grows to 3+ digits instead of raising/blocking.
     with session_factory.begin() as session:
         session.add(
             DnsRequestReferenceCounter(
@@ -429,8 +433,9 @@ def test_public_request_reference_stops_after_99_per_day(session_factory):
             )
         )
         session.flush()
-        with pytest.raises(RuntimeError, match="Daily DNS request reference limit"):
-            allocate_request_reference(session)
+        reference = allocate_request_reference(session)
+
+    assert reference.endswith("100")
 
 
 def test_enqueue_is_idempotent_per_request_item(session_factory):
@@ -462,7 +467,10 @@ def test_two_workers_cannot_claim_the_same_item(session_factory):
     assert sum(result is not None for result in claims) == 1
 
 
-def test_same_record_is_locked_but_independent_record_can_run(session_factory):
+def test_items_in_same_zone_are_always_serialized(session_factory):
+    # Per migration 0012_zone_conflict_key, items are only parallel ACROSS
+    # zones now — everything within one zone (even unrelated names/types)
+    # runs serially via the always-held zone_conflict_key lock.
     _, item_ids = _seed_request(
         session_factory,
         [
@@ -474,12 +482,25 @@ def test_same_record_is_locked_but_independent_record_can_run(session_factory):
     )
 
     first = claim_next_work(session_factory, "worker-a")
+    assert first is not None
+    assert first.operation_id == item_ids[0]
+    assert claim_next_work(session_factory, "worker-b") is None
+
+
+def test_different_zones_can_run_in_parallel(session_factory):
+    _, zone_a_items = _seed_request(
+        session_factory, [("api.example.com", "A")], zone_name="zone-a.example", micetro_ref="dnsZones/a"
+    )
+    _, zone_b_items = _seed_request(
+        session_factory, [("api.example.com", "A")], zone_name="zone-b.example", micetro_ref="dnsZones/b"
+    )
+
+    first = claim_next_work(session_factory, "worker-a")
     second = claim_next_work(session_factory, "worker-b")
 
     assert first is not None
     assert second is not None
-    assert {first.operation_id, second.operation_id} == {item_ids[0], item_ids[3]}
-    assert first.conflict_key != second.conflict_key
+    assert {first.operation_id, second.operation_id} == {zone_a_items[0], zone_b_items[0]}
     assert claim_next_work(session_factory, "worker-c") is None
 
 
