@@ -183,10 +183,14 @@ class MicetroProvider(DNSProvider):
             data=r.get("data", ""),
         )
 
-    def create_record(self, zone_ref: str, record: RecordDTO) -> str:
+    def create_record(self, zone_ref: str, record: RecordDTO, allow_multiple_at_name: bool = False) -> str:
         """record.data must already be wire-encoded (see shared.micetro.encoding)
         and record.name a full FQDN — this method handles the FQDN->relative-name
-        conversion Micetro requires on writes."""
+        conversion Micetro requires on writes. `allow_multiple_at_name` overrides
+        Micetro's own same-name+type naming-conflict guard for record types that
+        legitimately support several independent values (A/AAAA/MX/TXT) — our
+        caller has already done its own exact-value duplicate check, so this is
+        safe."""
         zone_name = self._zone_name(zone_ref)
         relative_name = _to_relative_name(record.name, zone_name)
         body = {
@@ -197,6 +201,8 @@ class MicetroProvider(DNSProvider):
                 "data": record.data,
             }
         }
+        if allow_multiple_at_name:
+            body["forceOverrideOfNamingConflictCheck"] = True
         resp = self.client.post(f"/dnsZones/{zone_ref}/dnsRecords", json=body)
         created = resp.json()
         # Confirmed 201 response is {"ref": "..."} per swagger, but every other

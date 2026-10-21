@@ -109,7 +109,16 @@ def _retry_preflight(provider: MicetroProvider, zone: DnsZone, item: DnsRequestI
     ref = expected.get("ref")
     if not ref:
         return "NEEDS_RECONCILIATION", "Missing before-state reference for an incomplete attempt."
-    current = provider.get_record(ref, zone_name=zone.zone_name)
+    try:
+        current = provider.get_record(ref, zone_name=zone.zone_name)
+    except requests.exceptions.HTTPError as exc:
+        if exc.response is not None and exc.response.status_code == 404:
+            if item.action == "DELETE":
+                # Already gone — the incomplete attempt (or a competing
+                # request) already achieved the desired end state.
+                return None, None
+            return "NEEDS_RECONCILIATION", "Record no longer exists after an incomplete attempt; inspect before retrying."
+        raise
     expected_value_matches = (
         current.data == expected.get("value")
         and str(current.ttl) == str(expected.get("ttl"))

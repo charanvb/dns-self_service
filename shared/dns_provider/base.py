@@ -53,8 +53,11 @@ class DNSProvider(ABC):
         """Fresh lookup by ref — used by the Executor for pre-execution conflict checks."""
 
     @abstractmethod
-    def create_record(self, zone_ref: str, record: RecordDTO) -> str:
-        """Returns the new record's ref. Implemented in Phase 8."""
+    def create_record(self, zone_ref: str, record: RecordDTO, allow_multiple_at_name: bool = False) -> str:
+        """Returns the new record's ref. `allow_multiple_at_name` must be set for
+        record types that legitimately allow several independent values at the
+        same name (A/AAAA/MX/TXT round-robin/multi-value) — otherwise the
+        provider's own same-name+type naming-conflict guard rejects the write."""
 
     @abstractmethod
     def modify_record(self, record_ref: str, properties: dict) -> None:
