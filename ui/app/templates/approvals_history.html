@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Approval History — DNS Self-Service{% endblock %}
+{% block body %}
+<div class="topbar">
+  <div class="brand"><span class="logo-dot"></span> DNS Self-Service</div>
+  <div class="user-menu">
+    <span>{{ username }}</span>
+    <button id="logout-btn">Logout</button>
+  </div>
+</div>
+
+<div class="page">
+  <a class="back-link" href="/dashboard">&larr; Back to dashboard</a>
+  <h1 class="welcome">Approval History</h1>
+  <div class="tab-nav" style="margin-bottom:16px;">
+    <a class="tab-link" href="/approvals">Pending</a>
+    <a class="tab-link selected" href="/approvals/history">History</a>
+  </div>
+  <div id="content"></div>
+</div>
+
+<script>
+function escapeHtml(str) {
+  return String(str == null ? "" : str).replace(/[&<>"']/g, (c) => (
+    { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]
+  ));
+}
+
+async function load() {
+  const res = await fetch("/api/approvals/history");
+  const el = document.getElementById("content");
+  if (!res.ok) {
+    el.innerHTML = `<div class="empty-state">Could not load approval history.</div>`;
+    return;
+  }
+  const items = await res.json();
+  if (items.length === 0) {
+    el.innerHTML = `<div class="empty-state">No approved or rejected requests yet.</div>`;
+    return;
+  }
+  const rows = items.map(a => `
+    <tr>
+      <td><a href="/requests/${a.request_id}">${escapeHtml(a.request_reference)}</a></td>
+      <td><span class="status-badge ${escapeHtml(a.status)}">${escapeHtml(a.status)}</span></td>
+      <td>${escapeHtml(a.zone_name)}</td>
+      <td>${escapeHtml(a.requestor)}</td>
+      <td>${a.decided_by ? escapeHtml(a.decided_by) : ""}${a.decided_at ? ` &middot; ${new Date(a.decided_at).toLocaleString()}` : ""}</td>
+      <td>${escapeHtml(a.reason || "")}</td>
+    </tr>`).join("");
+  el.innerHTML = `<table class="requests-table">
+    <thead><tr><th>Request</th><th>Status</th><th>Zone</th><th>Requestor</th><th>Decided by</th><th>Reason</th></tr></thead>
+    <tbody>${rows}</tbody>
+  </table>`;
+}
+document.getElementById("logout-btn").addEventListener("click", async () => {
+  await fetch("/auth/logout", { method: "POST" });
+  window.location.href = "/login";
+});
+load();
+</script>
+{% endblock %}

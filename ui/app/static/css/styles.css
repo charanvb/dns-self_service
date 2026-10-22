@@ -720,6 +720,24 @@ h1.welcome {
 .status-badge.NEEDS_RECONCILIATION { background: #fdf3e3; color: var(--type-txt); }
 .status-badge.CANCELLED { background: #eef0f4; color: var(--text-muted); }
 
+.tab-nav {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid #eef0f4;
+}
+.tab-link {
+  padding: 8px 14px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+}
+.tab-link.selected {
+  color: var(--brand-blue-dark);
+  border-bottom-color: var(--brand-blue-dark);
+}
+
 .toast {
   position: fixed;
   top: 20px;

@@ -84,6 +84,17 @@ def approvals_page(request: Request):
     return templates.TemplateResponse("approvals_list.html", {"request": request, "username": payload["username"]})
 
 
+@router.get("/approvals/history", response_class=HTMLResponse)
+def approvals_history_page(request: Request):
+    payload = get_current_user_for_page(request)
+    if not payload:
+        return RedirectResponse("/login")
+    approver_roles = {"ZONE_ADMIN", "CLOUDOPS_ADMIN", "RECORD_APPROVER", "AVANADE_APPROVER"}
+    if not approver_roles.intersection(payload["roles"]):
+        return RedirectResponse("/dashboard")
+    return templates.TemplateResponse("approvals_history.html", {"request": request, "username": payload["username"]})
+
+
 @router.get("/admin/zone-admins", response_class=HTMLResponse)
 def zone_admins_page(request: Request):
     payload = get_current_user_for_page(request)
