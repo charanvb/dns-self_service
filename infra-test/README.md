@@ -14,7 +14,9 @@ it only during diagnostics.
 - `TCP_TARGETS`: comma-separated `HOST:PORT` values, for example
   `ssportal-qa.unilever.com:443,10.20.30.40:5432`.
 - `WORKER_URL` (optional): base HTTPS URL for the other Cloud Run service.
-- `WORKER_HEALTH_PATH` (optional): worker health path; defaults to `/healthz`.
+- `WORKER_HEALTH_PATH` (optional): worker health path; defaults to `/health`.
+  Do not use `/healthz`: Cloud Run's front end reserves it, so it never
+  reaches the container.
 - `PORT`: Cloud Run sets this automatically.
 
 The service identity must have `roles/run.invoker` on the worker when

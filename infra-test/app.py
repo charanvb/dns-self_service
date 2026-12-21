@@ -99,7 +99,7 @@ def run_checks() -> dict:
 
     worker_url = os.environ.get("WORKER_URL")
     if worker_url:
-        worker_path = os.environ.get("WORKER_HEALTH_PATH", "/healthz")
+        worker_path = os.environ.get("WORKER_HEALTH_PATH", "/health")
         checks["worker"] = check_worker(
             f"{worker_url.rstrip('/')}/{worker_path.lstrip('/')}"
         )
@@ -108,7 +108,7 @@ def run_checks() -> dict:
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
-        if self.path == "/healthz":
+        if self.path == "/health":
             result = {"status": "ok"}
             status = 200
         elif self.path == "/check":
